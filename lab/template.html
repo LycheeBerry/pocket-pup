@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocket Pup lab (no visuals)</title>
+</head>
+<body>
+<!-- A plain test page for Pocket Pup's logic. No design on purpose:
+     the real look gets built later on top of the same core. -->
+<h1>Pocket Pup lab</h1>
+<p>This page has no design on purpose. It's for trying out how the app works. Everything saves in this browser only.</p>
+
+<h2>Your pups</h2>
+<p><label>Showing <select id="pupPick"></select></label> <button id="archiveBtn">Archive this pup</button></p>
+<form id="addPup">
+  <p><label>Add a pet: name <input name="name"></label> <label>kind <input name="species" list="speciesList" value="dog"></label> <button type="submit">Add pup</button> <span id="addMsg" role="status"></span></p>
+</form>
+<p><label>Weight unit <select id="unit"><option value="lb">lb</option><option value="kg">kg</option></select></label></p>
+
+<form id="profile" hidden>
+  <h2>Profile</h2>
+  <p><label>Name <input name="name"></label></p>
+  <p><label>Kind of pet <input name="species" list="speciesList"></label><datalist id="speciesList"><option value="dog"><option value="cat"><option value="rabbit"><option value="bird"><option value="other"></datalist></p>
+  <p><label>Breed <input name="breed"></label></p>
+  <p><label>Color <input name="color"></label></p>
+  <p><label>Birthday <input name="birthday" type="date"></label></p>
+  <p><label>Food <input name="food"></label></p>
+  <p><label>Portion <input name="portion"></label></p>
+  <p><label>Tagline <input name="tagline"></label></p>
+  <p><label>Goal weight <input name="goalWeight" inputmode="decimal"></label> <span class="unitLabel"></span></p>
+  <h2>Routine</h2>
+  <p><label>Meals each day, one per line <br><textarea name="meals" rows="4"></textarea></label></p>
+  <p><label>Walks per day <input name="walkGoal" type="number" min="0" max="10"></label></p>
+  <fieldset><legend>What to keep track of</legend><div id="trackBoxes"></div></fieldset>
+  <p><button type="submit">Save</button> <span id="profileMsg" role="status"></span></p>
+</form>
+
+<h2>Backup</h2>
+<p><button id="backupBtn">Back up now</button> <span id="backupMsg" role="status"></span></p>
+<p><label>Restore from a backup file (Pocket Pup, or a Nellie's Tracker backup) <input id="restoreFile" type="file" accept=".json,application/json"></label></p>
+<div id="restoreBox" hidden>
+  <p id="restoreSummary"></p>
+  <p>
+    <label><input type="radio" name="mode" value="merge" checked> Add what's missing and keep everything saved here</label><br>
+    <label><input type="radio" name="mode" value="replace"> Replace everything here with the backup (a copy of the current data downloads first)</label>
+  </p>
+  <p><button id="restoreGo">Restore</button> <button id="restoreCancel">Cancel</button></p>
+</div>
+
+<h2>Saved data</h2>
+<p><button id="refreshBtn">Refresh</button> <button id="resetBtn">Erase test data in this browser</button></p>
+<pre id="raw" style="white-space:pre-wrap"></pre>
+
+<script>
+/*CORE*/
+</script>
+<script>
+/*LAB*/
+</script>
+</body>
+</html>
