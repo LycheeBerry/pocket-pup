@@ -12,10 +12,10 @@
 <h1>Pocket Pup lab</h1>
 <p>This page has no design on purpose. It's for trying out how the app works. Everything saves in this browser only.</p>
 
-<h2>Your pups</h2>
-<p><label>Showing <select id="pupPick"></select></label> <button id="archiveBtn">Archive this pup</button></p>
+<h2>Your pets</h2>
+<p><label>Showing <select id="pupPick"></select></label> <button id="archiveBtn">Archive this pet</button></p>
 <form id="addPup">
-  <p><label>Add a pet: name <input name="name"></label> <label>kind <input name="species" list="speciesList" value="dog"></label> <button type="submit">Add pup</button> <span id="addMsg" role="status"></span></p>
+  <p><label>Add a pet: name <input name="name"></label> <label>kind <input name="species" list="speciesList" value="dog"></label> <button type="submit">Add pet</button> <span id="addMsg" role="status"></span></p>
 </form>
 <p><label>Weight unit <select id="unit"><option value="lb">lb</option><option value="kg">kg</option></select></label></p>
 
@@ -39,7 +39,7 @@
 
 <h2>Backup</h2>
 <p><button id="backupBtn">Back up now</button> <span id="backupMsg" role="status"></span></p>
-<p><label>Restore from a backup file (Pocket Pup, or a Nellie's Tracker backup) <input id="restoreFile" type="file" accept=".json,application/json"></label></p>
+<p><label>Restore from a Pocket Pup backup file <input id="restoreFile" type="file" accept=".json,application/json"></label></p>
 <div id="restoreBox" hidden>
   <p id="restoreSummary"></p>
   <p>
@@ -92,8 +92,7 @@ function deepMerge(base, patch) {
 
 // ---- core/storage.js ----
 // Storage adapters. Every adapter stores JSON documents by path
-// (for example "tracker/nellie" or "days/2026-12-11"), the same layout
-// Nellie's Tracker uses, so both apps can share one set of data later.
+// (for example "pups/abc123" or "pups/abc123/days/2026-12-11").
 //
 // Adapter interface (all async):
 //   get(path)            -> data object or null
@@ -213,17 +212,10 @@ function defaultProfile() {
   return { name: '', species: 'dog', breed: '', color: '', birthday: '', food: '', portion: '', tagline: '', goalWeight: null };
 }
 
-// A pup doc. Extra sections (vet, meds, tricks, symptoms...) match
-// Nellie's Tracker so its data can come over unchanged.
+// A pet doc. Later steps add their own sections (vet, meds, tricks...);
+// anything already saved there is kept as is.
 function defaultPup(id) {
-  return {
-    id, archived: false, createdAt: null,
-    profile: defaultProfile(),
-    routine: defaultRoutine(),
-    vet: {}, insurance: {}, membership: {}, emergency: {}, split: {},
-    appts: [], meds: [], bills: [], notes: [], symptoms: [], premeds: [], grooming: [],
-    costs: [], contribs: [], adventures: [], tricks: [], weights: [],
-  };
+  return { id, archived: false, createdAt: null, profile: defaultProfile(), routine: defaultRoutine() };
 }
 
 function normalizePup(raw, id) {
@@ -281,7 +273,7 @@ function cleanProfilePatch(patch) {
   for (const [k, v] of Object.entries(patch || {})) {
     if (TEXT_FIELDS.includes(k)) {
       const s = String(v ?? '').trim().slice(0, 200);
-      if (k === 'name' && !s) errors.name = 'Your pup needs a name.';
+      if (k === 'name' && !s) errors.name = 'Your pet needs a name.';
       else value[k] = s;
     } else if (k === 'species') {
       const sp = String(v ?? '').trim().toLowerCase().slice(0, 40);
@@ -347,7 +339,6 @@ function cleanRoutinePatch(patch, current = defaultRoutine()) {
 
 
 const BACKUP_APP = 'pocket-pup';
-const TRACKER_APP = 'nellies-tracker';
 
 function createPocketPupDB(storage, { now = () => Date.now() } = {}) {
   if (!storage) throw new Error('A storage adapter is required');
@@ -503,20 +494,17 @@ function createPocketPupDB(storage, { now = () => Date.now() } = {}) {
     return out;
   }
 
-  // Reads a backup from Pocket Pup or from Nellie's Tracker.
+  // Reads a Pocket Pup backup.
   // Returns { ok, error?, backup?, summary? } and never touches storage.
   function readBackup(input) {
     let data = input;
     const bad = { ok: false, error: "That file isn't a Pocket Pup backup." };
     if (typeof input === 'string') { try { data = JSON.parse(input); } catch { return bad; } }
     if (!isObj(data)) return bad;
-    let backup;
-    if (data.app === TRACKER_APP && isObj(data.shared)) backup = fromTracker(data);
-    else if (data.app === BACKUP_APP && isObj(data.pups)) backup = fromPocketPup(data);
-    else return bad;
+    if (data.app !== BACKUP_APP || !isObj(data.pups)) return bad;
+    const backup = fromPocketPup(data);
     const pups = Object.values(backup.pups);
     const summary = {
-      from: data.app === TRACKER_APP ? "Nellie's Tracker" : 'Pocket Pup',
       exportedAt: data.exportedAt || null,
       pups: pups.map((p) => p.pup.profile.name || 'Unnamed pup'),
       days: pups.reduce((n, p) => n + Object.keys(p.days).length, 0),
@@ -597,43 +585,6 @@ function fromPocketPup(data) {
   };
 }
 
-// Nellie's Tracker kept one dog in a "shared" doc with am/pm meals.
-// Turn it into one Pocket Pup pup with a Breakfast/Dinner routine.
-// A stable id means restoring the same tracker backup twice merges.
-function fromTracker(data) {
-  const s = data.shared;
-  const dog = isObj(s.dog) ? s.dog : {};
-  const id = 'tracker-' + String(dog.name || 'pup').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  const { dog: _d, meta: _m, ...sections } = s;
-  const pup = {
-    ...sections,
-    id,
-    createdAt: Date.parse(data.exportedAt) || null,
-    profile: {
-      name: dog.name || '', species: 'dog', breed: dog.breed || '', color: dog.color || '', birthday: dog.birthday || '',
-      food: dog.food || '', portion: dog.portion || '', tagline: dog.tagline || '',
-      goalWeight: dog.goalWeight ?? dog.goalWeightLb ?? null,
-    },
-    routine: { walkGoal: Number.isInteger(dog.walkGoal) ? dog.walkGoal : 2 },
-    importedFrom: TRACKER_APP,
-  };
-  const days = {};
-  for (const [d, v] of Object.entries(isObj(data.days) ? data.days : {})) {
-    if (!isDateKey(d) || !isObj(v)) continue;
-    const { am, pm, ...rest } = v;
-    const meals = { ...(isObj(v.meals) ? v.meals : {}) };
-    if (am) meals.breakfast = am;
-    if (pm) meals.dinner = pm;
-    days[d] = { ...rest, meals, date: d };
-  }
-  return {
-    settings: null,
-    pups: { [id]: { pup, state: null, days } },
-    family: isObj(data.family) ? data.family : {},
-    feed: Array.isArray(data.feed) ? data.feed.filter((f) => isObj(f) && f.id).map((f) => ({ pupId: id, ...f })) : [],
-  };
-}
-
 // ---- merge helpers ----------------------------------------------------------
 
 // Saved values win; the backup only fills keys that are missing or empty.
@@ -663,7 +614,7 @@ function mergeLists(backup, mine) {
   return out;
 }
 
-return { clone, isObj, uid, dateKey, isDateKey, deepMerge, colOf, idOf, checkPath, createMemoryStorage, createLocalStorage, SCHEMA_VERSION, PATHS, CARE_TYPES, defaultSettings, normalizeSettings, SPECIES, defaultRoutine, defaultProfile, defaultPup, normalizePup, emptyDay, normalizeDay, defaultPupState, normalizePupState, TEXT_FIELDS, cleanProfilePatch, slug, cleanRoutinePatch, BACKUP_APP, TRACKER_APP, createPocketPupDB, fromPocketPup, fromTracker, fillMissing, mergeLists };
+return { clone, isObj, uid, dateKey, isDateKey, deepMerge, colOf, idOf, checkPath, createMemoryStorage, createLocalStorage, SCHEMA_VERSION, PATHS, CARE_TYPES, defaultSettings, normalizeSettings, SPECIES, defaultRoutine, defaultProfile, defaultPup, normalizePup, emptyDay, normalizeDay, defaultPupState, normalizePupState, TEXT_FIELDS, cleanProfilePatch, slug, cleanRoutinePatch, BACKUP_APP, createPocketPupDB, fromPocketPup, fillMissing, mergeLists };
 })();
 </script>
 <script>
@@ -684,7 +635,7 @@ return { clone, isObj, uid, dateKey, isDateKey, deepMerge, colOf, idOf, checkPat
     const s = await db.getSettings();
     $('#pupPick').innerHTML = pups.length
       ? pups.map((p) => `<option value="${p.id}">${p.profile.name.replace(/</g, '&lt;')}</option>`).join('')
-      : '<option value="">No pups yet. Add one below.</option>';
+      : '<option value="">No pets yet. Add one below.</option>';
     $('#pupPick').value = active ? active.id : '';
     $('#archiveBtn').disabled = !active;
     $('#unit').value = s.weightUnit;
@@ -751,7 +702,7 @@ return { clone, isObj, uid, dateKey, isDateKey, deepMerge, colOf, idOf, checkPat
     if (!read.ok) { pendingText = null; $('#restoreSummary').textContent = read.error; return; }
     pendingText = text;
     const s = read.summary;
-    $('#restoreSummary').textContent = `${s.from} backup${s.exportedAt ? ' from ' + new Date(s.exportedAt).toLocaleDateString() : ''}: ${s.pups.join(', ') || 'no pups'}, ${s.days} days of care, ${s.familyUpdates} family updates.`;
+    $('#restoreSummary').textContent = `Backup${s.exportedAt ? ' from ' + new Date(s.exportedAt).toLocaleDateString() : ''}: ${s.pups.join(', ') || 'no pups'}, ${s.days} days of care, ${s.familyUpdates} family updates.`;
   };
   $('#restoreCancel').onclick = () => { pendingText = null; $('#restoreBox').hidden = true; $('#restoreFile').value = ''; };
   $('#restoreGo').onclick = async () => {

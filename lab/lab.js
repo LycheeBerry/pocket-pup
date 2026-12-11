@@ -15,7 +15,7 @@
     const s = await db.getSettings();
     $('#pupPick').innerHTML = pups.length
       ? pups.map((p) => `<option value="${p.id}">${p.profile.name.replace(/</g, '&lt;')}</option>`).join('')
-      : '<option value="">No pups yet. Add one below.</option>';
+      : '<option value="">No pets yet. Add one below.</option>';
     $('#pupPick').value = active ? active.id : '';
     $('#archiveBtn').disabled = !active;
     $('#unit').value = s.weightUnit;
@@ -82,7 +82,7 @@
     if (!read.ok) { pendingText = null; $('#restoreSummary').textContent = read.error; return; }
     pendingText = text;
     const s = read.summary;
-    $('#restoreSummary').textContent = `${s.from} backup${s.exportedAt ? ' from ' + new Date(s.exportedAt).toLocaleDateString() : ''}: ${s.pups.join(', ') || 'no pups'}, ${s.days} days of care, ${s.familyUpdates} family updates.`;
+    $('#restoreSummary').textContent = `Backup${s.exportedAt ? ' from ' + new Date(s.exportedAt).toLocaleDateString() : ''}: ${s.pups.join(', ') || 'no pups'}, ${s.days} days of care, ${s.familyUpdates} family updates.`;
   };
   $('#restoreCancel').onclick = () => { pendingText = null; $('#restoreBox').hidden = true; $('#restoreFile').value = ''; };
   $('#restoreGo').onclick = async () => {

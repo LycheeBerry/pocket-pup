@@ -56,17 +56,10 @@ export function defaultProfile() {
   return { name: '', species: 'dog', breed: '', color: '', birthday: '', food: '', portion: '', tagline: '', goalWeight: null };
 }
 
-// A pup doc. Extra sections (vet, meds, tricks, symptoms...) match
-// Nellie's Tracker so its data can come over unchanged.
+// A pet doc. Later steps add their own sections (vet, meds, tricks...);
+// anything already saved there is kept as is.
 export function defaultPup(id) {
-  return {
-    id, archived: false, createdAt: null,
-    profile: defaultProfile(),
-    routine: defaultRoutine(),
-    vet: {}, insurance: {}, membership: {}, emergency: {}, split: {},
-    appts: [], meds: [], bills: [], notes: [], symptoms: [], premeds: [], grooming: [],
-    costs: [], contribs: [], adventures: [], tricks: [], weights: [],
-  };
+  return { id, archived: false, createdAt: null, profile: defaultProfile(), routine: defaultRoutine() };
 }
 
 export function normalizePup(raw, id) {
@@ -124,7 +117,7 @@ export function cleanProfilePatch(patch) {
   for (const [k, v] of Object.entries(patch || {})) {
     if (TEXT_FIELDS.includes(k)) {
       const s = String(v ?? '').trim().slice(0, 200);
-      if (k === 'name' && !s) errors.name = 'Your pup needs a name.';
+      if (k === 'name' && !s) errors.name = 'Your pet needs a name.';
       else value[k] = s;
     } else if (k === 'species') {
       const sp = String(v ?? '').trim().toLowerCase().slice(0, 40);

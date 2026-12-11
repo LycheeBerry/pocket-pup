@@ -11,10 +11,10 @@
 <h1>Pocket Pup lab</h1>
 <p>This page has no design on purpose. It's for trying out how the app works. Everything saves in this browser only.</p>
 
-<h2>Your pups</h2>
-<p><label>Showing <select id="pupPick"></select></label> <button id="archiveBtn">Archive this pup</button></p>
+<h2>Your pets</h2>
+<p><label>Showing <select id="pupPick"></select></label> <button id="archiveBtn">Archive this pet</button></p>
 <form id="addPup">
-  <p><label>Add a pet: name <input name="name"></label> <label>kind <input name="species" list="speciesList" value="dog"></label> <button type="submit">Add pup</button> <span id="addMsg" role="status"></span></p>
+  <p><label>Add a pet: name <input name="name"></label> <label>kind <input name="species" list="speciesList" value="dog"></label> <button type="submit">Add pet</button> <span id="addMsg" role="status"></span></p>
 </form>
 <p><label>Weight unit <select id="unit"><option value="lb">lb</option><option value="kg">kg</option></select></label></p>
 
@@ -38,7 +38,7 @@
 
 <h2>Backup</h2>
 <p><button id="backupBtn">Back up now</button> <span id="backupMsg" role="status"></span></p>
-<p><label>Restore from a backup file (Pocket Pup, or a Nellie's Tracker backup) <input id="restoreFile" type="file" accept=".json,application/json"></label></p>
+<p><label>Restore from a Pocket Pup backup file <input id="restoreFile" type="file" accept=".json,application/json"></label></p>
 <div id="restoreBox" hidden>
   <p id="restoreSummary"></p>
   <p>

@@ -11,7 +11,6 @@ import {
 } from './model.js';
 
 export const BACKUP_APP = 'pocket-pup';
-const TRACKER_APP = 'nellies-tracker';
 
 export function createPocketPupDB(storage, { now = () => Date.now() } = {}) {
   if (!storage) throw new Error('A storage adapter is required');
@@ -167,20 +166,17 @@ export function createPocketPupDB(storage, { now = () => Date.now() } = {}) {
     return out;
   }
 
-  // Reads a backup from Pocket Pup or from Nellie's Tracker.
+  // Reads a Pocket Pup backup.
   // Returns { ok, error?, backup?, summary? } and never touches storage.
   function readBackup(input) {
     let data = input;
     const bad = { ok: false, error: "That file isn't a Pocket Pup backup." };
     if (typeof input === 'string') { try { data = JSON.parse(input); } catch { return bad; } }
     if (!isObj(data)) return bad;
-    let backup;
-    if (data.app === TRACKER_APP && isObj(data.shared)) backup = fromTracker(data);
-    else if (data.app === BACKUP_APP && isObj(data.pups)) backup = fromPocketPup(data);
-    else return bad;
+    if (data.app !== BACKUP_APP || !isObj(data.pups)) return bad;
+    const backup = fromPocketPup(data);
     const pups = Object.values(backup.pups);
     const summary = {
-      from: data.app === TRACKER_APP ? "Nellie's Tracker" : 'Pocket Pup',
       exportedAt: data.exportedAt || null,
       pups: pups.map((p) => p.pup.profile.name || 'Unnamed pup'),
       days: pups.reduce((n, p) => n + Object.keys(p.days).length, 0),
@@ -258,43 +254,6 @@ function fromPocketPup(data) {
     pups,
     family: isObj(data.family) ? data.family : {},
     feed: Array.isArray(data.feed) ? data.feed.filter((f) => isObj(f) && f.id) : [],
-  };
-}
-
-// Nellie's Tracker kept one dog in a "shared" doc with am/pm meals.
-// Turn it into one Pocket Pup pup with a Breakfast/Dinner routine.
-// A stable id means restoring the same tracker backup twice merges.
-export function fromTracker(data) {
-  const s = data.shared;
-  const dog = isObj(s.dog) ? s.dog : {};
-  const id = 'tracker-' + String(dog.name || 'pup').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  const { dog: _d, meta: _m, ...sections } = s;
-  const pup = {
-    ...sections,
-    id,
-    createdAt: Date.parse(data.exportedAt) || null,
-    profile: {
-      name: dog.name || '', species: 'dog', breed: dog.breed || '', color: dog.color || '', birthday: dog.birthday || '',
-      food: dog.food || '', portion: dog.portion || '', tagline: dog.tagline || '',
-      goalWeight: dog.goalWeight ?? dog.goalWeightLb ?? null,
-    },
-    routine: { walkGoal: Number.isInteger(dog.walkGoal) ? dog.walkGoal : 2 },
-    importedFrom: TRACKER_APP,
-  };
-  const days = {};
-  for (const [d, v] of Object.entries(isObj(data.days) ? data.days : {})) {
-    if (!isDateKey(d) || !isObj(v)) continue;
-    const { am, pm, ...rest } = v;
-    const meals = { ...(isObj(v.meals) ? v.meals : {}) };
-    if (am) meals.breakfast = am;
-    if (pm) meals.dinner = pm;
-    days[d] = { ...rest, meals, date: d };
-  }
-  return {
-    settings: null,
-    pups: { [id]: { pup, state: null, days } },
-    family: isObj(data.family) ? data.family : {},
-    feed: Array.isArray(data.feed) ? data.feed.filter((f) => isObj(f) && f.id).map((f) => ({ pupId: id, ...f })) : [],
   };
 }
 

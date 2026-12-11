@@ -67,7 +67,7 @@ test('species: dogs by default, other pets get a routine without walks', async (
 
 test('editing a pup: decimals work, bad input saves nothing, meal ids stay stable', async () => {
   const db = newDB(); await db.init();
-  const { pup } = await db.createPup({ profile: { name: 'Nellie', breed: 'Chow Chow' } });
+  const { pup } = await db.createPup({ profile: { name: 'Biscuit', breed: 'Corgi' } });
   let r = await db.updatePup(pup.id, { profile: { goalWeight: '41.8', tagline: ' shy but brave ' } });
   assert.equal(r.ok, true);
   assert.equal(r.pup.profile.goalWeight, 41.8);
@@ -102,7 +102,6 @@ test('unknown fields are never dropped (data from newer versions survives)', () 
   const p = normalizePup({ profile: { name: 'X', favoriteToy: 'duck' }, futureThing: [1, 2] }, 'p1');
   assert.equal(p.profile.favoriteToy, 'duck');
   assert.deepEqual(p.futureThing, [1, 2]);
-  assert.deepEqual(p.tricks, []);
   const d = normalizeDay({ meals: { breakfast: { by: 'me' } }, sniffs: 3, walks: { a: { by: 'x' }, b: null } }, '2026-12-11');
   assert.equal(d.sniffs, 3);
   assert.deepEqual(Object.keys(d.walks), ['a'], 'null tombstones are hidden');
@@ -150,58 +149,27 @@ test('backup round trip restores every pup', async () => {
   assert.equal(r.safetyBackup.pups[Object.keys(r.safetyBackup.pups)[0]].pup.profile.name, 'Someone else', 'replace hands back what was there before');
 });
 
-const trackerBackup = () => ({
-  app: 'nellies-tracker', version: 1, exportedAt: '2026-11-22T00:00:00Z',
-  shared: {
-    dog: { name: 'Nellie', breed: 'Chow Chow', food: 'salmon kibble', walkGoal: 2 },
-    vet: { name: 'Happy Paws' },
-    tricks: [{ id: 't1', name: 'Sit' }, { id: 't2', name: 'Paw' }],
-    meta: { lastBackup: 1 },
-  },
-  days: {
-    '2026-11-20': { am: { by: 'mom', at: 1 }, pm: { by: 'randy', at: 2 }, walks: { w: { by: 'lily', at: 3 } } },
-    junk: {},
-  },
-  feed: [{ id: 'f9', ts: 1, text: 'old note' }], family: { lily: { nickname: 'Sis' } },
-});
-
-test("Nellie's Tracker backups become a pup with a Breakfast/Dinner routine", async () => {
-  const db = newDB(); await db.init();
-  await db.createPup({ profile: { name: 'Biscuit' } });
-  const r = await db.restoreBackup(trackerBackup());
-  assert.equal(r.ok, true);
-  assert.equal(r.summary.from, "Nellie's Tracker");
-  assert.deepEqual(r.summary.pups, ['Nellie']);
-  const pups = await db.listPups();
-  assert.deepEqual(pups.map((p) => p.profile.name).sort(), ['Biscuit', 'Nellie'], 'existing pups kept');
-  const nellie = pups.find((p) => p.profile.name === 'Nellie');
-  assert.equal(nellie.profile.food, 'salmon kibble');
-  assert.equal(nellie.vet.name, 'Happy Paws');
-  assert.equal(nellie.tricks.length, 2);
-  const day = await db.getDay(nellie.id, '2026-11-20');
-  assert.equal(day.meals.breakfast.by, 'mom');
-  assert.equal(day.meals.dinner.by, 'randy');
-  assert.equal(day.walks.w.by, 'lily');
-  assert.equal((await db.listDays(nellie.id)).length, 1, 'bad day keys are ignored');
-  assert.equal((await db.storage.get(PATHS.feed('f9'))).pupId, nellie.id);
-});
-
 test('merge restore never overwrites or removes saved data', async () => {
   const db = newDB(); await db.init();
-  await db.restoreBackup(trackerBackup());
-  const [nellie] = await db.listPups();
-  await db.patchDay(nellie.id, '2026-11-20', { meals: { breakfast: { by: 'leeann', at: 9 } } });
-  await db.updatePup(nellie.id, { tricks: [{ id: 't1', name: 'Sit pretty' }], profile: { tagline: 'mine' } });
-  const again = trackerBackup();
-  again.shared.tricks.push({ id: 't3', name: 'Spin' });
-  again.days['2026-11-21'] = { am: { by: 'mom', at: 1 } };
-  await db.restoreBackup(again);
-  assert.equal((await db.listPups()).length, 1, 'same tracker backup merges into the same pup');
-  const after = await db.getPup(nellie.id);
+  const { pup } = await db.createPup({ profile: { name: 'Biscuit', food: 'kibble' } });
+  await db.updatePup(pup.id, { tricks: [{ id: 't1', name: 'Sit' }, { id: 't2', name: 'Paw' }] });
+  await db.patchDay(pup.id, '2026-11-20', { meals: { breakfast: { by: 'a', at: 1 } } });
+  const backup = await db.exportBackup();
+  await db.patchDay(pup.id, '2026-11-20', { meals: { breakfast: { by: 'b', at: 9 }, dinner: null } });
+  await db.updatePup(pup.id, { tricks: [{ id: 't1', name: 'Sit pretty' }], profile: { tagline: 'mine' } });
+  backup.pups[pup.id].pup.tricks.push({ id: 't3', name: 'Spin' });
+  backup.pups[pup.id].days['2026-11-20'].meals.dinner = { by: 'a', at: 2 };
+  backup.pups[pup.id].days['2026-11-21'] = { meals: { breakfast: { by: 'a', at: 1 } } };
+  const r = await db.restoreBackup(backup);
+  assert.equal(r.ok, true);
+  assert.equal((await db.listPups()).length, 1);
+  const after = await db.getPup(pup.id);
   assert.deepEqual(after.tricks.map((t) => t.name), ['Sit pretty', 'Paw', 'Spin'], 'saved edit wins; backup items not saved here are added');
   assert.equal(after.profile.tagline, 'mine');
-  assert.equal((await db.getDay(nellie.id, '2026-11-20')).meals.breakfast.by, 'leeann', 'saved value wins');
-  assert.equal((await db.getDay(nellie.id, '2026-11-21')).meals.breakfast.by, 'mom', 'missing day added');
+  const day = await db.getDay(pup.id, '2026-11-20');
+  assert.equal(day.meals.breakfast.by, 'b', 'saved value wins');
+  assert.equal(day.meals.dinner.by, 'a', 'missing entry filled');
+  assert.equal((await db.getDay(pup.id, '2026-11-21')).meals.breakfast.by, 'a', 'missing day added');
 });
 
 test('bad backup files are refused and nothing changes', async () => {
@@ -224,7 +192,7 @@ test('settings: weight unit is lb or kg', async () => {
 
 test('localStorage adapter survives a reload and ignores other apps', async () => {
   const ls = fakeLocalStorage();
-  ls.setItem('nt-photo', 'tracker data');
+  ls.setItem('other-app', 'their data');
   const db = createPocketPupDB(createLocalStorage(ls), { now: fixedNow });
   await db.init();
   const { pup } = await db.createPup({ profile: { name: 'Biscuit' } });
@@ -232,7 +200,7 @@ test('localStorage adapter survives a reload and ignores other apps', async () =
   const again = createPocketPupDB(createLocalStorage(ls), { now: fixedNow });
   assert.equal((await again.getActivePup()).profile.name, 'Biscuit');
   assert.equal((await again.listDays(pup.id)).length, 1);
-  assert.equal(ls.getItem('nt-photo'), 'tracker data');
+  assert.equal(ls.getItem('other-app'), 'their data');
 });
 
 test('helpers', () => {

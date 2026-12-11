@@ -1,6 +1,5 @@
 // Storage adapters. Every adapter stores JSON documents by path
-// (for example "tracker/nellie" or "days/2026-12-11"), the same layout
-// Nellie's Tracker uses, so both apps can share one set of data later.
+// (for example "pups/abc123" or "pups/abc123/days/2026-12-11").
 //
 // Adapter interface (all async):
 //   get(path)            -> data object or null
