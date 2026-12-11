@@ -12,23 +12,34 @@
 <h1>Pocket Pup lab</h1>
 <p>This page has no design on purpose. It's for trying out how the app works. Everything saves in this browser only.</p>
 
-<h2>Nellie's profile</h2>
-<form id="profile">
+<h2>Your pups</h2>
+<p><label>Showing <select id="pupPick"></select></label> <button id="archiveBtn">Archive this pup</button></p>
+<form id="addPup">
+  <p><label>Add a pet: name <input name="name"></label> <label>kind <input name="species" list="speciesList" value="dog"></label> <button type="submit">Add pup</button> <span id="addMsg" role="status"></span></p>
+</form>
+<p><label>Weight unit <select id="unit"><option value="lb">lb</option><option value="kg">kg</option></select></label></p>
+
+<form id="profile" hidden>
+  <h2>Profile</h2>
   <p><label>Name <input name="name"></label></p>
+  <p><label>Kind of pet <input name="species" list="speciesList"></label><datalist id="speciesList"><option value="dog"><option value="cat"><option value="rabbit"><option value="bird"><option value="other"></datalist></p>
   <p><label>Breed <input name="breed"></label></p>
   <p><label>Color <input name="color"></label></p>
   <p><label>Birthday <input name="birthday" type="date"></label></p>
   <p><label>Food <input name="food"></label></p>
   <p><label>Portion <input name="portion"></label></p>
   <p><label>Tagline <input name="tagline"></label></p>
+  <p><label>Goal weight <input name="goalWeight" inputmode="decimal"></label> <span class="unitLabel"></span></p>
+  <h2>Routine</h2>
+  <p><label>Meals each day, one per line <br><textarea name="meals" rows="4"></textarea></label></p>
   <p><label>Walks per day <input name="walkGoal" type="number" min="0" max="10"></label></p>
-  <p><label>Goal weight (lb) <input name="goalWeightLb" inputmode="decimal"></label></p>
-  <p><button type="submit">Save profile</button> <span id="profileMsg" role="status"></span></p>
+  <fieldset><legend>What to keep track of</legend><div id="trackBoxes"></div></fieldset>
+  <p><button type="submit">Save</button> <span id="profileMsg" role="status"></span></p>
 </form>
 
 <h2>Backup</h2>
 <p><button id="backupBtn">Back up now</button> <span id="backupMsg" role="status"></span></p>
-<p><label>Restore from a backup file (Pocket Pup or Nellie's Tracker) <input id="restoreFile" type="file" accept=".json,application/json"></label></p>
+<p><label>Restore from a backup file (Pocket Pup, or a Nellie's Tracker backup) <input id="restoreFile" type="file" accept=".json,application/json"></label></p>
 <div id="restoreBox" hidden>
   <p id="restoreSummary"></p>
   <p>
@@ -147,71 +158,101 @@ function createLocalStorage(ls = globalThis.localStorage, prefix = 'pocketpup:')
 // ---- core/model.js ----
 // The shape of Pocket Pup's saved data, and how to read it safely.
 //
-// Rule from the project plan: never lose logged data. So "normalize"
-// functions only ever ADD missing fields with defaults. They never drop
-// keys they don't recognise, so data written by a newer version (or by
-// Nellie's Tracker) survives a round trip through this one.
+// Pocket Pup is for any dog owner: one household can have any number of
+// pups, and each pup has its own profile and care routine. Nothing here is
+// specific to one dog.
+//
+// Rule: never lose logged data. "normalize" functions only ADD missing
+// fields with defaults. They never drop keys they don't recognise, so data
+// written by a newer version survives a round trip through this one.
 
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
-// Document paths, shared with Nellie's Tracker.
+// Document paths. One storage = one household.
 const PATHS = {
-  shared: 'tracker/nellie', // profile, vet, meds list, tricks... (one doc)
-  pup: 'pup/state',         // virtual-pup state (stats arrive in step 3)
-  day: (date) => `days/${date}`,
-  family: (pid) => `family/${pid}`,
+  settings: 'app/settings',                    // household settings
+  pup: (id) => `pups/${id}`,                   // profile, routine, vet, meds, tricks...
+  day: (id, date) => `pups/${id}/days/${date}`,// one pup's care log for one day
+  days: (id) => `pups/${id}/days`,             // (collection)
+  pupState: (id) => `pupState/${id}`,          // virtual-pup state (stats come later)
+  person: (pid) => `family/${pid}`,
   feed: (id) => `feed/${id}`,
 };
-const COLLECTIONS = ['days', 'family', 'feed'];
 
-function defaultDog() {
-  return {
-    name: 'Nellie',
-    breed: 'Chow Chow',
-    color: 'Black',
-    birthday: '',      // YYYY-MM-DD or ''
-    food: '',
-    portion: '',
-    tagline: '',
-    walkGoal: 2,       // walks per day
-    goalWeightLb: 40,
-  };
+// Care types an owner can switch on or off for each pup.
+const CARE_TYPES = ['meals', 'walks', 'meds', 'potty', 'training', 'grooming', 'weight'];
+
+function defaultSettings() {
+  return { schemaVersion: SCHEMA_VERSION, activePupId: null, weightUnit: 'lb' };
 }
 
-// Same top-level keys as Nellie's Tracker's shared doc.
-function defaultShared() {
-  return {
-    dog: defaultDog(),
-    vet: { name: '', phone: '', address: '' },
-    insurance: {}, membership: {},
-    appts: [], meds: [], bills: [], notes: [], symptoms: [], premeds: [], grooming: [],
-    meta: {}, costs: [], split: {}, contribs: [], emergency: {}, adventures: [], tricks: [],
-  };
-}
-
-function normalizeShared(raw) {
-  const base = defaultShared();
+function normalizeSettings(raw) {
   const d = isObj(raw) ? clone(raw) : {};
-  const out = { ...d }; // keep unknown keys
-  for (const [k, def] of Object.entries(base)) {
-    if (Array.isArray(def)) out[k] = Array.isArray(d[k]) ? d[k] : [];
-    else out[k] = { ...def, ...(isObj(d[k]) ? d[k] : {}) };
-  }
-  out.meta = { ...out.meta, schemaVersion: SCHEMA_VERSION };
+  const out = { ...defaultSettings(), ...d, schemaVersion: SCHEMA_VERSION };
+  if (!['lb', 'kg'].includes(out.weightUnit)) out.weightUnit = 'lb';
   return out;
 }
 
-// A day's care log. Maps are keyed by entry id so two people logging
-// at the same moment never overwrite each other.
+// Species is a plain field so Pocket Pup can grow past dogs without a
+// data change. Dogs are the default. Owners can type any species.
+const SPECIES = ['dog', 'cat', 'rabbit', 'bird', 'other'];
+
+// Starting routine for a new pet. Walks are on for dogs and off otherwise;
+// owners can switch any care type on or off afterwards.
+function defaultRoutine(species = 'dog') {
+  const isDog = species === 'dog';
+  return {
+    meals: [{ id: 'breakfast', label: 'Breakfast' }, { id: 'dinner', label: 'Dinner' }],
+    walkGoal: isDog ? 2 : 0,
+    track: Object.fromEntries(CARE_TYPES.map((t) => [t, isDog || t !== 'walks'])),
+  };
+}
+
+function defaultProfile() {
+  return { name: '', species: 'dog', breed: '', color: '', birthday: '', food: '', portion: '', tagline: '', goalWeight: null };
+}
+
+// A pup doc. Extra sections (vet, meds, tricks, symptoms...) match
+// Nellie's Tracker so its data can come over unchanged.
+function defaultPup(id) {
+  return {
+    id, archived: false, createdAt: null,
+    profile: defaultProfile(),
+    routine: defaultRoutine(),
+    vet: {}, insurance: {}, membership: {}, emergency: {}, split: {},
+    appts: [], meds: [], bills: [], notes: [], symptoms: [], premeds: [], grooming: [],
+    costs: [], contribs: [], adventures: [], tricks: [], weights: [],
+  };
+}
+
+function normalizePup(raw, id) {
+  const base = defaultPup(id);
+  const d = isObj(raw) ? clone(raw) : {};
+  const out = { ...d, id: d.id || id };
+  for (const [k, def] of Object.entries(base)) {
+    if (k === 'id' || k === 'createdAt') continue;
+    if (Array.isArray(def)) out[k] = Array.isArray(d[k]) ? d[k] : [];
+    else if (isObj(def)) out[k] = { ...def, ...(isObj(d[k]) ? d[k] : {}) };
+    else if (!(k in d)) out[k] = def;
+  }
+  out.createdAt = d.createdAt ?? null;
+  const r = out.routine;
+  r.meals = Array.isArray(r.meals) ? r.meals.filter((m) => isObj(m) && m.id) : defaultRoutine().meals;
+  r.track = { ...defaultRoutine().track, ...(isObj(r.track) ? r.track : {}) };
+  return out;
+}
+
+// A day's care log. Maps are keyed by entry id (or meal id) so two people
+// logging at the same moment never overwrite each other.
 function emptyDay(date) {
-  return { date, am: null, pm: null, walks: {}, meds: {}, potty: {}, training: {} };
+  return { date, meals: {}, walks: {}, meds: {}, potty: {}, training: {} };
 }
 
 function normalizeDay(raw, date) {
   const d = isObj(raw) ? clone(raw) : {};
   const out = { ...emptyDay(date), ...d, date: d.date || date };
-  for (const k of ['walks', 'meds', 'potty', 'training']) {
+  for (const k of ['meals', 'walks', 'meds', 'potty', 'training']) {
     const m = isObj(out[k]) ? out[k] : {};
     // Old data can hold null tombstones; hide them when reading.
     out[k] = Object.fromEntries(Object.entries(m).filter(([, v]) => v != null));
@@ -228,32 +269,33 @@ function normalizePupState(raw) {
   return { ...defaultPupState(), ...d, stats: isObj(d.stats) ? d.stats : {} };
 }
 
-// ---- profile validation -------------------------------------------------
+// ---- validation of what owners type in ----------------------------------
 
 const TEXT_FIELDS = ['name', 'breed', 'color', 'food', 'portion', 'tagline'];
 
 // Turns form input into clean profile values. Returns { value, errors }.
 // Accepts strings from inputs ("41.8") as well as numbers.
-function cleanDogPatch(patch) {
+function cleanProfilePatch(patch) {
   const value = {};
   const errors = {};
   for (const [k, v] of Object.entries(patch || {})) {
     if (TEXT_FIELDS.includes(k)) {
       const s = String(v ?? '').trim().slice(0, 200);
-      if (k === 'name' && !s) errors.name = 'She needs a name.';
+      if (k === 'name' && !s) errors.name = 'Your pup needs a name.';
       else value[k] = s;
+    } else if (k === 'species') {
+      const sp = String(v ?? '').trim().toLowerCase().slice(0, 40);
+      value.species = sp || 'dog';
     } else if (k === 'birthday') {
       const s = String(v ?? '').trim();
       if (s && !isDateKey(s)) errors.birthday = 'Use a date like 2021-05-14.';
       else value.birthday = s;
-    } else if (k === 'goalWeightLb') {
-      const n = Number(String(v).replace(',', '.'));
-      if (!Number.isFinite(n) || n <= 0 || n > 300) errors.goalWeightLb = 'Enter a weight in pounds, like 40 or 41.8.';
-      else value.goalWeightLb = Math.round(n * 10) / 10;
-    } else if (k === 'walkGoal') {
-      const n = Number(v);
-      if (!Number.isInteger(n) || n < 0 || n > 10) errors.walkGoal = 'Pick 0 to 10 walks a day.';
-      else value.walkGoal = n;
+    } else if (k === 'goalWeight') {
+      const s = String(v ?? '').trim();
+      if (!s) { value.goalWeight = null; continue; }
+      const n = Number(s.replace(',', '.'));
+      if (!Number.isFinite(n) || n <= 0 || n > 400) errors.goalWeight = 'Enter a weight, like 40 or 18.5.';
+      else value.goalWeight = Math.round(n * 10) / 10;
     } else {
       value[k] = clone(v); // unknown fields pass through untouched
     }
@@ -261,9 +303,47 @@ function cleanDogPatch(patch) {
   return { value, errors };
 }
 
+const slug = (s) => String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'meal';
+
+// Routine edits: meals (list of labels or {id,label}), walkGoal, track.
+// Existing meal ids are kept so past logs stay linked to the right meal.
+function cleanRoutinePatch(patch, current = defaultRoutine()) {
+  const value = {};
+  const errors = {};
+  if (patch && 'meals' in patch) {
+    const list = Array.isArray(patch.meals) ? patch.meals : [];
+    if (list.length > 8) errors.meals = 'Up to 8 meals a day.';
+    const used = new Set();
+    const meals = [];
+    for (const m of list) {
+      const label = String(isObj(m) ? m.label : m ?? '').trim().slice(0, 40);
+      if (!label) continue;
+      const known = isObj(m) && m.id ? m.id : (current.meals || []).find((x) => x.label.toLowerCase() === label.toLowerCase())?.id;
+      let id = known || slug(label);
+      for (let i = 2; used.has(id); i++) id = `${slug(label)}-${i}`;
+      used.add(id);
+      meals.push({ id, label });
+    }
+    if (!errors.meals) value.meals = meals;
+  }
+  if (patch && 'walkGoal' in patch) {
+    const n = Number(patch.walkGoal);
+    if (!Number.isInteger(n) || n < 0 || n > 10) errors.walkGoal = 'Pick 0 to 10 walks a day.';
+    else value.walkGoal = n;
+  }
+  if (patch && isObj(patch.track)) {
+    value.track = {};
+    for (const [k, v] of Object.entries(patch.track)) if (CARE_TYPES.includes(k)) value.track[k] = !!v;
+  }
+  return { value, errors };
+}
+
 // ---- core/db.js ----
-// Pocket Pup's data layer: load, save, back up and restore.
+// Pocket Pup's data layer: pups, daily care logs, backup and restore.
 // Works with any storage adapter from storage.js. No visuals here.
+//
+// One storage holds one household. A household can have any number of
+// pups; each has its own profile, routine and care logs.
 
 
 const BACKUP_APP = 'pocket-pup';
@@ -272,98 +352,154 @@ const TRACKER_APP = 'nellies-tracker';
 function createPocketPupDB(storage, { now = () => Date.now() } = {}) {
   if (!storage) throw new Error('A storage adapter is required');
 
-  // ---- profile & shared doc ---------------------------------------------
+  // ---- household settings -----------------------------------------------
 
-  async function getShared() {
-    return normalizeShared(await storage.get(PATHS.shared));
+  async function getSettings() { return normalizeSettings(await storage.get(PATHS.settings)); }
+
+  async function updateSettings(patch) {
+    const p = { ...patch };
+    if ('weightUnit' in p && !['lb', 'kg'].includes(p.weightUnit)) return { ok: false, errors: { weightUnit: 'Pick lb or kg.' } };
+    const next = normalizeSettings(deepMerge(await storage.get(PATHS.settings), p));
+    await storage.set(PATHS.settings, next);
+    return { ok: true, errors: {}, settings: next };
   }
 
-  async function updateShared(patch) {
-    const next = normalizeShared(deepMerge(await storage.get(PATHS.shared), patch));
-    await storage.set(PATHS.shared, next);
-    return next;
-  }
-
-  // First run: create Nellie's profile and the pup. Safe to call every time.
+  // Safe to call on every open.
   async function init() {
-    const created = [];
-    if (!(await storage.get(PATHS.shared))) {
-      await storage.set(PATHS.shared, normalizeShared({}));
-      created.push(PATHS.shared);
-    }
-    if (!(await storage.get(PATHS.pup))) {
-      await storage.set(PATHS.pup, { ...normalizePupState({}), createdAt: now() });
-      created.push(PATHS.pup);
-    }
-    return { created };
+    if (!(await storage.get(PATHS.settings))) await storage.set(PATHS.settings, normalizeSettings({}));
+    return getSettings();
   }
 
-  async function getProfile() {
-    return (await getShared()).dog;
+  // ---- pups --------------------------------------------------------------
+
+  async function listPups({ includeArchived = false } = {}) {
+    const rows = await storage.list('pups');
+    return rows
+      .map((r) => normalizePup(r.data, r.id))
+      .filter((p) => includeArchived || !p.archived)
+      .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   }
 
-  // Returns { ok, profile, errors }. Nothing is saved if any field is invalid.
-  async function updateProfile(patch) {
-    const { value, errors } = cleanDogPatch(patch);
-    if (Object.keys(errors).length) return { ok: false, errors, profile: await getProfile() };
-    const shared = await updateShared({ dog: value });
-    return { ok: true, errors: {}, profile: shared.dog };
+  async function getPup(id) {
+    const raw = await storage.get(PATHS.pup(id));
+    return raw ? normalizePup(raw, id) : null;
+  }
+
+  // Add a pup. profile needs at least a name; routine is optional.
+  // Returns { ok, pup, errors }.
+  async function createPup({ profile = {}, routine } = {}) {
+    const p = cleanProfilePatch({ name: '', ...profile });
+    const species = p.value.species || 'dog';
+    const r = routine ? cleanRoutinePatch(routine, defaultRoutine(species)) : { value: {}, errors: {} };
+    const errors = { ...p.errors, ...r.errors };
+    if (Object.keys(errors).length) return { ok: false, errors };
+    const id = uid();
+    const base = defaultPup(id);
+    const start = defaultRoutine(species);
+    const pup = normalizePup({
+      ...base, createdAt: now(),
+      profile: { ...base.profile, ...p.value },
+      routine: { ...start, ...r.value, track: { ...start.track, ...(r.value.track || {}) } },
+    }, id);
+    await storage.set(PATHS.pup(id), pup);
+    await storage.set(PATHS.pupState(id), { ...normalizePupState({}), createdAt: now() });
+    const s = await getSettings();
+    if (!s.activePupId) await updateSettings({ activePupId: id });
+    return { ok: true, errors: {}, pup };
+  }
+
+  // Edit a pup: { profile, routine, ...other sections }.
+  // Nothing is saved if any field is invalid. Returns { ok, pup, errors }.
+  async function updatePup(id, patch = {}) {
+    const cur = await getPup(id);
+    if (!cur) return { ok: false, errors: { pup: "That pup wasn't found." } };
+    const { profile, routine, id: _ignore, ...rest } = patch;
+    const p = profile ? cleanProfilePatch(profile) : { value: {}, errors: {} };
+    const r = routine ? cleanRoutinePatch(routine, cur.routine) : { value: {}, errors: {} };
+    const errors = { ...p.errors, ...r.errors };
+    if (Object.keys(errors).length) return { ok: false, errors, pup: cur };
+    const next = normalizePup({
+      ...deepMerge(cur, rest),
+      profile: { ...cur.profile, ...p.value },
+      routine: { ...cur.routine, ...r.value, track: { ...cur.routine.track, ...(r.value.track || {}) } },
+    }, id);
+    await storage.set(PATHS.pup(id), next);
+    return { ok: true, errors: {}, pup: next };
+  }
+
+  // Pups are archived, never deleted, so their history is kept.
+  async function archivePup(id, archived = true) {
+    const res = await updatePup(id, { archived });
+    if (res.ok && archived) {
+      const s = await getSettings();
+      if (s.activePupId === id) {
+        const other = (await listPups())[0];
+        await updateSettings({ activePupId: other ? other.id : null });
+      }
+    }
+    return res;
+  }
+
+  async function getActivePup() {
+    const s = await getSettings();
+    return (s.activePupId && (await getPup(s.activePupId))) || null;
+  }
+
+  async function setActivePup(id) {
+    if (!(await getPup(id))) return { ok: false, errors: { pup: "That pup wasn't found." } };
+    return updateSettings({ activePupId: id });
   }
 
   // ---- daily logs -------------------------------------------------------
 
-  async function getDay(date = dateKey(new Date(now()))) {
-    if (!isDateKey(date)) throw new Error(`Bad date: ${date}`);
-    return normalizeDay(await storage.get(PATHS.day(date)), date);
+  function checkDate(date) { if (!isDateKey(date)) throw new Error(`Bad date: ${date}`); }
+
+  async function getDay(pupId, date = dateKey(new Date(now()))) {
+    checkDate(date);
+    return normalizeDay(await storage.get(PATHS.day(pupId, date)), date);
   }
 
   // Merge a patch into a day. A null value removes that entry (undo).
-  async function patchDay(date, patch) {
-    if (!isDateKey(date)) throw new Error(`Bad date: ${date}`);
-    const cur = (await storage.get(PATHS.day(date))) || emptyDay(date);
-    const next = deepMerge(cur, patch);
-    next.date = date;
-    await storage.set(PATHS.day(date), next);
+  async function patchDay(pupId, date, patch) {
+    checkDate(date);
+    if (!(await storage.get(PATHS.pup(pupId)))) throw new Error(`Unknown pup: ${pupId}`);
+    const cur = (await storage.get(PATHS.day(pupId, date))) || emptyDay(date);
+    const next = { ...deepMerge(cur, patch), date };
+    await storage.set(PATHS.day(pupId, date), next);
     return normalizeDay(next, date);
   }
 
-  async function listDays() {
-    const rows = await storage.list('days');
-    return rows
+  async function listDays(pupId) {
+    return (await storage.list(PATHS.days(pupId)))
       .map((r) => normalizeDay(r.data, r.data?.date || r.id))
       .sort((a, b) => a.date.localeCompare(b.date));
   }
 
-  // ---- pup state --------------------------------------------------------
+  // ---- virtual pup state ------------------------------------------------
 
-  async function getPup() {
-    return normalizePupState(await storage.get(PATHS.pup));
-  }
+  async function getPupState(pupId) { return normalizePupState(await storage.get(PATHS.pupState(pupId))); }
 
-  async function savePup(state) {
+  async function savePupState(pupId, state) {
     const next = { ...normalizePupState(state), lastUpdated: now() };
-    await storage.set(PATHS.pup, next);
+    await storage.set(PATHS.pupState(pupId), next);
     return next;
   }
 
   // ---- backup & restore -------------------------------------------------
 
   async function exportBackup() {
+    await updateSettings({ lastBackup: now() });
     const out = {
-      app: BACKUP_APP,
-      version: SCHEMA_VERSION,
-      exportedAt: new Date(now()).toISOString(),
-      shared: await getShared(),
-      pup: await getPup(),
-      days: {}, family: {}, feed: [],
+      app: BACKUP_APP, version: SCHEMA_VERSION, exportedAt: new Date(now()).toISOString(),
+      settings: await getSettings(), pups: {}, family: {}, feed: [],
     };
-    for (const r of await storage.list('days')) out.days[r.data?.date || r.id] = r.data;
+    for (const pup of await listPups({ includeArchived: true })) {
+      const days = {};
+      for (const r of await storage.list(PATHS.days(pup.id))) days[r.data?.date || r.id] = r.data;
+      out.pups[pup.id] = { pup, state: await storage.get(PATHS.pupState(pup.id)), days };
+    }
     for (const r of await storage.list('family')) out.family[r.id] = r.data;
-    out.feed = (await storage.list('feed'))
-      .map((r) => ({ id: r.id, ...r.data }))
-      .sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    // Remember when the last backup was made (for a gentle monthly reminder).
-    await updateShared({ meta: { lastBackup: now() } });
+    out.feed = (await storage.list('feed')).map((r) => ({ id: r.id, ...r.data })).sort((a, b) => (b.ts || 0) - (a.ts || 0));
     return out;
   }
 
@@ -371,29 +507,21 @@ function createPocketPupDB(storage, { now = () => Date.now() } = {}) {
   // Returns { ok, error?, backup?, summary? } and never touches storage.
   function readBackup(input) {
     let data = input;
-    if (typeof input === 'string') {
-      try { data = JSON.parse(input); } catch { return { ok: false, error: "That file isn't a Pocket Pup backup." }; }
-    }
-    if (!isObj(data) || ![BACKUP_APP, TRACKER_APP].includes(data.app) || !isObj(data.shared)) {
-      return { ok: false, error: "That file isn't a Pocket Pup backup." };
-    }
-    const backup = {
-      from: data.app,
-      exportedAt: data.exportedAt || null,
-      shared: data.shared,
-      pup: isObj(data.pup) ? data.pup : null,
-      days: Object.fromEntries(Object.entries(isObj(data.days) ? data.days : {}).filter(([d]) => isDateKey(d))),
-      family: isObj(data.family) ? data.family : {},
-      feed: Array.isArray(data.feed) ? data.feed.filter((f) => isObj(f) && f.id) : [],
-    };
+    const bad = { ok: false, error: "That file isn't a Pocket Pup backup." };
+    if (typeof input === 'string') { try { data = JSON.parse(input); } catch { return bad; } }
+    if (!isObj(data)) return bad;
+    let backup;
+    if (data.app === TRACKER_APP && isObj(data.shared)) backup = fromTracker(data);
+    else if (data.app === BACKUP_APP && isObj(data.pups)) backup = fromPocketPup(data);
+    else return bad;
+    const pups = Object.values(backup.pups);
     const summary = {
-      from: backup.from === TRACKER_APP ? "Nellie's Tracker" : 'Pocket Pup',
-      exportedAt: backup.exportedAt,
-      days: Object.keys(backup.days).length,
+      from: data.app === TRACKER_APP ? "Nellie's Tracker" : 'Pocket Pup',
+      exportedAt: data.exportedAt || null,
+      pups: pups.map((p) => p.pup.profile.name || 'Unnamed pup'),
+      days: pups.reduce((n, p) => n + Object.keys(p.days).length, 0),
       familyUpdates: backup.feed.length,
       people: Object.keys(backup.family).length,
-      vetVisits: (backup.shared.appts || []).length,
-      tricks: (backup.shared.tricks || []).length,
     };
     return { ok: true, backup, summary };
   }
@@ -403,46 +531,110 @@ function createPocketPupDB(storage, { now = () => Date.now() } = {}) {
   // mode "replace": makes the data match the backup exactly. A safety
   //   backup of the current data is returned first so nothing is lost.
   async function restoreBackup(input, { mode = 'merge' } = {}) {
+    if (!['merge', 'replace'].includes(mode)) return { ok: false, error: `Unknown restore mode: ${mode}` };
     const read = readBackup(input);
     if (!read.ok) return read;
     const b = read.backup;
     const safety = await exportBackup();
 
     if (mode === 'replace') {
-      for (const col of COLLECTIONS) for (const r of await storage.list(col)) await storage.delete(r.path);
-      await storage.set(PATHS.shared, normalizeShared(b.shared));
-      await storage.set(PATHS.pup, normalizePupState(b.pup || (await storage.get(PATHS.pup))));
-      for (const [d, v] of Object.entries(b.days)) await storage.set(PATHS.day(d), { ...clone(v), date: d });
-      for (const [id, v] of Object.entries(b.family)) await storage.set(PATHS.family(id), clone(v));
-      for (const { id, ...rest } of b.feed) await storage.set(PATHS.feed(id), rest);
-    } else if (mode === 'merge') {
-      await storage.set(PATHS.shared, normalizeShared(mergeShared(b.shared, await storage.get(PATHS.shared))));
-      if (b.pup && !(await storage.get(PATHS.pup))) await storage.set(PATHS.pup, normalizePupState(b.pup));
-      for (const [d, v] of Object.entries(b.days)) {
-        const mine = await storage.get(PATHS.day(d));
-        await storage.set(PATHS.day(d), { ...fillMissing(v, mine || {}), date: d });
+      for (const pup of await listPups({ includeArchived: true })) {
+        for (const r of await storage.list(PATHS.days(pup.id))) await storage.delete(r.path);
+        await storage.delete(PATHS.pupState(pup.id));
+        await storage.delete(PATHS.pup(pup.id));
       }
-      for (const [id, v] of Object.entries(b.family)) {
-        const mine = await storage.get(PATHS.family(id));
-        await storage.set(PATHS.family(id), fillMissing(v, mine || {}));
+      for (const col of ['family', 'feed']) for (const r of await storage.list(col)) await storage.delete(r.path);
+    }
+    for (const [id, { pup, state, days }] of Object.entries(b.pups)) {
+      const mine = mode === 'merge' ? await storage.get(PATHS.pup(id)) : null;
+      await storage.set(PATHS.pup(id), normalizePup(mine ? mergeLists(pup, mine) : pup, id));
+      const myState = mode === 'merge' ? await storage.get(PATHS.pupState(id)) : null;
+      if (!myState) await storage.set(PATHS.pupState(id), normalizePupState(state || { createdAt: now() }));
+      for (const [d, v] of Object.entries(days)) {
+        const myDay = mode === 'merge' ? await storage.get(PATHS.day(id, d)) : null;
+        await storage.set(PATHS.day(id, d), { ...fillMissing(v, myDay || {}), date: d });
       }
-      for (const { id, ...rest } of b.feed) {
-        if (!(await storage.get(PATHS.feed(id)))) await storage.set(PATHS.feed(id), rest);
-      }
-    } else {
-      return { ok: false, error: `Unknown restore mode: ${mode}` };
+    }
+    for (const [pid, v] of Object.entries(b.family)) {
+      const mine = mode === 'merge' ? await storage.get(PATHS.person(pid)) : null;
+      await storage.set(PATHS.person(pid), fillMissing(v, mine || {}));
+    }
+    for (const { id, ...rest } of b.feed) {
+      if (mode === 'replace' || !(await storage.get(PATHS.feed(id)))) await storage.set(PATHS.feed(id), rest);
+    }
+    const s = await getSettings();
+    if (mode === 'replace' && b.settings) await storage.set(PATHS.settings, normalizeSettings({ ...b.settings, lastBackup: s.lastBackup }));
+    if (!s.activePupId || !(await getPup((await getSettings()).activePupId))) {
+      const first = (await listPups())[0];
+      await updateSettings({ activePupId: first ? first.id : null });
     }
     return { ok: true, summary: read.summary, safetyBackup: safety };
   }
 
   return {
-    storage, init,
-    getShared, updateShared, getProfile, updateProfile,
+    storage, init, getSettings, updateSettings,
+    listPups, getPup, createPup, updatePup, archivePup, getActivePup, setActivePup,
     getDay, patchDay, listDays,
-    getPup, savePup,
+    getPupState, savePupState,
     exportBackup, readBackup, restoreBackup,
   };
 }
+
+// ---- backup formats -------------------------------------------------------
+
+function fromPocketPup(data) {
+  const pups = {};
+  for (const [id, entry] of Object.entries(data.pups)) {
+    if (!isObj(entry) || !isObj(entry.pup)) continue;
+    const days = Object.fromEntries(Object.entries(isObj(entry.days) ? entry.days : {}).filter(([d]) => isDateKey(d)));
+    pups[id] = { pup: entry.pup, state: isObj(entry.state) ? entry.state : null, days };
+  }
+  return {
+    settings: isObj(data.settings) ? data.settings : null,
+    pups,
+    family: isObj(data.family) ? data.family : {},
+    feed: Array.isArray(data.feed) ? data.feed.filter((f) => isObj(f) && f.id) : [],
+  };
+}
+
+// Nellie's Tracker kept one dog in a "shared" doc with am/pm meals.
+// Turn it into one Pocket Pup pup with a Breakfast/Dinner routine.
+// A stable id means restoring the same tracker backup twice merges.
+function fromTracker(data) {
+  const s = data.shared;
+  const dog = isObj(s.dog) ? s.dog : {};
+  const id = 'tracker-' + String(dog.name || 'pup').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const { dog: _d, meta: _m, ...sections } = s;
+  const pup = {
+    ...sections,
+    id,
+    createdAt: Date.parse(data.exportedAt) || null,
+    profile: {
+      name: dog.name || '', species: 'dog', breed: dog.breed || '', color: dog.color || '', birthday: dog.birthday || '',
+      food: dog.food || '', portion: dog.portion || '', tagline: dog.tagline || '',
+      goalWeight: dog.goalWeight ?? dog.goalWeightLb ?? null,
+    },
+    routine: { walkGoal: Number.isInteger(dog.walkGoal) ? dog.walkGoal : 2 },
+    importedFrom: TRACKER_APP,
+  };
+  const days = {};
+  for (const [d, v] of Object.entries(isObj(data.days) ? data.days : {})) {
+    if (!isDateKey(d) || !isObj(v)) continue;
+    const { am, pm, ...rest } = v;
+    const meals = { ...(isObj(v.meals) ? v.meals : {}) };
+    if (am) meals.breakfast = am;
+    if (pm) meals.dinner = pm;
+    days[d] = { ...rest, meals, date: d };
+  }
+  return {
+    settings: null,
+    pups: { [id]: { pup, state: null, days } },
+    family: isObj(data.family) ? data.family : {},
+    feed: Array.isArray(data.feed) ? data.feed.filter((f) => isObj(f) && f.id).map((f) => ({ pupId: id, ...f })) : [],
+  };
+}
+
+// ---- merge helpers ----------------------------------------------------------
 
 // Saved values win; the backup only fills keys that are missing or empty.
 function fillMissing(backup, mine) {
@@ -454,9 +646,9 @@ function fillMissing(backup, mine) {
   return out;
 }
 
-// Shared doc merge for restore: objects merge (saved values win), and
-// lists of items are joined by id so no saved item is dropped.
-function mergeShared(backup, mine) {
+// Like fillMissing, but lists of items are joined by id so no saved item
+// is dropped and backup items that aren't saved yet are added.
+function mergeLists(backup, mine) {
   const b = isObj(backup) ? backup : {};
   const m = isObj(mine) ? mine : {};
   const out = fillMissing(b, Object.fromEntries(Object.entries(m).filter(([, v]) => !Array.isArray(v))));
@@ -465,14 +657,13 @@ function mergeShared(backup, mine) {
     const mineArr = Array.isArray(m[k]) ? m[k] : [];
     const ids = new Set(mineArr.map((x) => x && x.id).filter(Boolean));
     const seen = new Set(mineArr.map((x) => JSON.stringify(x)));
-    const extra = (Array.isArray(b[k]) ? b[k] : []).filter((x) =>
-      x && x.id ? !ids.has(x.id) : !seen.has(JSON.stringify(x)));
+    const extra = (Array.isArray(b[k]) ? b[k] : []).filter((x) => (x && x.id ? !ids.has(x.id) : !seen.has(JSON.stringify(x))));
     out[k] = [...clone(mineArr), ...clone(extra)];
   }
   return out;
 }
 
-return { clone, isObj, uid, dateKey, isDateKey, deepMerge, colOf, idOf, checkPath, createMemoryStorage, createLocalStorage, SCHEMA_VERSION, PATHS, COLLECTIONS, defaultDog, defaultShared, normalizeShared, emptyDay, normalizeDay, defaultPupState, normalizePupState, TEXT_FIELDS, cleanDogPatch, BACKUP_APP, TRACKER_APP, createPocketPupDB, fillMissing, mergeShared };
+return { clone, isObj, uid, dateKey, isDateKey, deepMerge, colOf, idOf, checkPath, createMemoryStorage, createLocalStorage, SCHEMA_VERSION, PATHS, CARE_TYPES, defaultSettings, normalizeSettings, SPECIES, defaultRoutine, defaultProfile, defaultPup, normalizePup, emptyDay, normalizeDay, defaultPupState, normalizePupState, TEXT_FIELDS, cleanProfilePatch, slug, cleanRoutinePatch, BACKUP_APP, TRACKER_APP, createPocketPupDB, fromPocketPup, fromTracker, fillMissing, mergeLists };
 })();
 </script>
 <script>
@@ -483,26 +674,58 @@ return { clone, isObj, uid, dateKey, isDateKey, deepMerge, colOf, idOf, checkPat
   await db.init();
   const $ = (s) => document.querySelector(s);
   const form = $('#profile');
+  const PROFILE = ['name', 'species', 'breed', 'color', 'birthday', 'food', 'portion', 'tagline', 'goalWeight'];
 
-  async function showProfile() {
-    const p = await db.getProfile();
-    for (const el of form.elements) if (el.name) el.value = p[el.name] ?? '';
+  $('#trackBoxes').innerHTML = PP.CARE_TYPES.map((t) => `<label><input type="checkbox" name="track-${t}"> ${t}</label><br>`).join('');
+
+  async function render() {
+    const pups = await db.listPups();
+    const active = await db.getActivePup();
+    const s = await db.getSettings();
+    $('#pupPick').innerHTML = pups.length
+      ? pups.map((p) => `<option value="${p.id}">${p.profile.name.replace(/</g, '&lt;')}</option>`).join('')
+      : '<option value="">No pups yet. Add one below.</option>';
+    $('#pupPick').value = active ? active.id : '';
+    $('#archiveBtn').disabled = !active;
+    $('#unit').value = s.weightUnit;
+    document.querySelectorAll('.unitLabel').forEach((el) => { el.textContent = s.weightUnit; });
+    form.hidden = !active;
+    if (active) {
+      for (const k of PROFILE) form.elements[k].value = active.profile[k] ?? '';
+      form.elements.meals.value = active.routine.meals.map((m) => m.label).join('\n');
+      form.elements.walkGoal.value = active.routine.walkGoal;
+      for (const t of PP.CARE_TYPES) form.elements['track-' + t].checked = !!active.routine.track[t];
+    }
+    const out = { settings: s, pups: [] };
+    for (const p of await db.listPups({ includeArchived: true })) out.pups.push({ ...p, state: await db.getPupState(p.id), days: await db.listDays(p.id) });
+    $('#raw').textContent = JSON.stringify(out, null, 2);
   }
 
-  async function showRaw() {
-    const shared = await db.getShared();
-    const days = await db.listDays();
-    const pup = await db.getPup();
-    $('#raw').textContent = JSON.stringify({ profile: shared.dog, pup, days, meta: shared.meta }, null, 2);
-  }
+  $('#pupPick').onchange = async (e) => { if (e.target.value) await db.setActivePup(e.target.value); render(); };
+  $('#unit').onchange = async (e) => { await db.updateSettings({ weightUnit: e.target.value }); render(); };
+  $('#archiveBtn').onclick = async () => {
+    const a = await db.getActivePup();
+    if (a && confirm(`Archive ${a.profile.name}? Their history is kept and you can bring them back.`)) { await db.archivePup(a.id); render(); }
+  };
+  $('#addPup').onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await db.createPup({ profile: { name: e.target.elements.name.value, species: e.target.elements.species.value } });
+    $('#addMsg').textContent = r.ok ? 'Added.' : Object.values(r.errors).join(' ');
+    if (r.ok) { e.target.elements.name.value = ''; await db.setActivePup(r.pup.id); render(); }
+  };
 
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const patch = {};
-    for (const el of form.elements) if (el.name) patch[el.name] = el.value;
-    const r = await db.updateProfile(patch);
+    const a = await db.getActivePup(); if (!a) return;
+    const profile = Object.fromEntries(PROFILE.map((k) => [k, form.elements[k].value]));
+    const routine = {
+      meals: form.elements.meals.value.split('\n'),
+      walkGoal: form.elements.walkGoal.value,
+      track: Object.fromEntries(PP.CARE_TYPES.map((t) => [t, form.elements['track-' + t].checked])),
+    };
+    const r = await db.updatePup(a.id, { profile, routine });
     $('#profileMsg').textContent = r.ok ? 'Saved.' : Object.values(r.errors).join(' ');
-    if (r.ok) { await showProfile(); await showRaw(); }
+    if (r.ok) render();
   };
 
   function download(obj, name) {
@@ -515,39 +738,41 @@ return { clone, isObj, uid, dateKey, isDateKey, deepMerge, colOf, idOf, checkPat
   $('#backupBtn').onclick = async () => {
     download(await db.exportBackup(), `pocket-pup-backup-${PP.dateKey()}.json`);
     $('#backupMsg').textContent = 'Backup saved. Keep the file somewhere safe.';
-    showRaw();
+    render();
   };
 
-  let pending = null;
+  let pendingText = null;
   $('#restoreFile').onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;
-    const read = db.readBackup(await file.text());
+    const text = await file.text();
+    const read = db.readBackup(text);
     $('#restoreBox').hidden = false;
-    if (!read.ok) { pending = null; $('#restoreSummary').textContent = read.error; $('#restoreGo').disabled = true; return; }
-    pending = read.backup; $('#restoreGo').disabled = false;
+    $('#restoreGo').disabled = !read.ok;
+    if (!read.ok) { pendingText = null; $('#restoreSummary').textContent = read.error; return; }
+    pendingText = text;
     const s = read.summary;
-    $('#restoreSummary').textContent = `${s.from} backup${s.exportedAt ? ' from ' + new Date(s.exportedAt).toLocaleDateString() : ''}: ${s.days} days of care, ${s.familyUpdates} family updates, ${s.vetVisits} vet visits, ${s.tricks} tricks.`;
+    $('#restoreSummary').textContent = `${s.from} backup${s.exportedAt ? ' from ' + new Date(s.exportedAt).toLocaleDateString() : ''}: ${s.pups.join(', ') || 'no pups'}, ${s.days} days of care, ${s.familyUpdates} family updates.`;
   };
-  $('#restoreCancel').onclick = () => { pending = null; $('#restoreBox').hidden = true; $('#restoreFile').value = ''; };
+  $('#restoreCancel').onclick = () => { pendingText = null; $('#restoreBox').hidden = true; $('#restoreFile').value = ''; };
   $('#restoreGo').onclick = async () => {
-    if (!pending) return;
+    if (!pendingText) return;
     const mode = document.querySelector('input[name=mode]:checked').value;
-    const r = await db.restoreBackup({ app: pending.from, ...pending }, { mode });
+    const r = await db.restoreBackup(pendingText, { mode });
     if (!r.ok) { $('#restoreSummary').textContent = r.error; return; }
     if (mode === 'replace') download(r.safetyBackup, `pocket-pup-before-restore-${PP.dateKey()}.json`);
     $('#restoreSummary').textContent = 'Backup restored.';
-    pending = null; $('#restoreFile').value = '';
-    await showProfile(); await showRaw();
+    pendingText = null; $('#restoreFile').value = '';
+    render();
   };
 
-  $('#refreshBtn').onclick = showRaw;
+  $('#refreshBtn').onclick = render;
   $('#resetBtn').onclick = async () => {
     if (!confirm('Erase all Pocket Pup test data saved in this browser? Back up first if you want to keep it.')) return;
     for (const k of Object.keys(localStorage)) if (k.startsWith('pocketpup:')) localStorage.removeItem(k);
-    await db.init(); await showProfile(); await showRaw();
+    await db.init(); render();
   };
 
-  await showProfile(); await showRaw();
+  render();
 })();
 
 </script>

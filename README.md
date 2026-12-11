@@ -1,6 +1,6 @@
 # Pocket Pup
 
-Nellie's care tracker and virtual pup. Real care (meals, walks, training, meds) drives the pup; mini-games are extra fun on top.
+A care tracker and virtual pet for any owner. Each household can add any number of pets (dogs by default, any species allowed), each with its own profile and care routine. Real care (meals, walks, training, meds) drives the virtual pet; mini-games are extra fun on top. It started as Nellie's Tracker and can import its backups.
 
 ## How the code is split
 
@@ -17,16 +17,17 @@ When the design is chosen, the real screens import from `core/index.js` and add 
 
 ## Saved data
 
-Data is stored as documents by path, the same layout as Nellie's Tracker:
+One storage holds one household. Documents are stored by path:
 
-- `tracker/nellie`: Nellie's profile (`dog`) plus vet, meds, tricks and other shared info
-- `days/YYYY-MM-DD`: each day's care log (`am`/`pm` meals, `walks`, `meds`, `potty`, `training`)
-- `pup/state`: the virtual pup (stats come in a later step)
+- `app/settings`: household settings (active pet, lb or kg)
+- `pups/<id>`: one pet's `profile` (name, species, breed...), `routine` (meals by name, walks per day, which care types to track) and sections like vet, meds and tricks
+- `pups/<id>/days/YYYY-MM-DD`: that pet's care log for a day (`meals` keyed by meal, `walks`, `meds`, `potty`, `training`)
+- `pupState/<id>`: the virtual pet (stats come in a later step)
 - `family/<person>` and `feed/<id>`: people and family updates
 
-Rules: missing fields are filled with defaults, unknown fields are never dropped, and restoring a backup either only adds what's missing ("merge", the default) or replaces everything after handing back a copy of the current data ("replace").
+Rules: missing fields are filled with defaults, unknown fields are never dropped, pets are archived rather than deleted, and restoring a backup either only adds what's missing ("merge", the default) or replaces everything after handing back a copy of the current data ("replace"). Nellie's Tracker backups become one pet with a Breakfast/Dinner routine.
 
-Storage is swappable: `createMemoryStorage()` for tests, `createLocalStorage()` for the browser, and later a shared online store for the family.
+Storage is swappable: `createMemoryStorage()` for tests, `createLocalStorage()` for the browser, and later a shared online store with sign-in.
 
 ## Commands
 
