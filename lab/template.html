@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocket Pup lab (no visuals)</title>
+</head>
+<body>
+<!-- A plain test page for Pocket Pup's logic. No design on purpose:
+     the real look gets built later on top of the same core. -->
+<h1>Pocket Pup lab</h1>
+<p>This page has no design on purpose. It's for trying out how the app works. Everything saves in this browser only.</p>
+
+<h2>Nellie's profile</h2>
+<form id="profile">
+  <p><label>Name <input name="name"></label></p>
+  <p><label>Breed <input name="breed"></label></p>
+  <p><label>Color <input name="color"></label></p>
+  <p><label>Birthday <input name="birthday" type="date"></label></p>
+  <p><label>Food <input name="food"></label></p>
+  <p><label>Portion <input name="portion"></label></p>
+  <p><label>Tagline <input name="tagline"></label></p>
+  <p><label>Walks per day <input name="walkGoal" type="number" min="0" max="10"></label></p>
+  <p><label>Goal weight (lb) <input name="goalWeightLb" inputmode="decimal"></label></p>
+  <p><button type="submit">Save profile</button> <span id="profileMsg" role="status"></span></p>
+</form>
+
+<h2>Backup</h2>
+<p><button id="backupBtn">Back up now</button> <span id="backupMsg" role="status"></span></p>
+<p><label>Restore from a backup file (Pocket Pup or Nellie's Tracker) <input id="restoreFile" type="file" accept=".json,application/json"></label></p>
+<div id="restoreBox" hidden>
+  <p id="restoreSummary"></p>
+  <p>
+    <label><input type="radio" name="mode" value="merge" checked> Add what's missing and keep everything saved here</label><br>
+    <label><input type="radio" name="mode" value="replace"> Replace everything here with the backup (a copy of the current data downloads first)</label>
+  </p>
+  <p><button id="restoreGo">Restore</button> <button id="restoreCancel">Cancel</button></p>
+</div>
+
+<h2>Saved data</h2>
+<p><button id="refreshBtn">Refresh</button> <button id="resetBtn">Erase test data in this browser</button></p>
+<pre id="raw" style="white-space:pre-wrap"></pre>
+
+<script>
+/*CORE*/
+</script>
+<script>
+/*LAB*/
+</script>
+</body>
+</html>

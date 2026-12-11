@@ -1,0 +1,11 @@
+{
+  "name": "pocket-pup",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pocket Pup: Nellie's care tracker and virtual pup. The core logic has no visuals.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build:lab": "node scripts/build-lab.mjs"
+  }
+}
