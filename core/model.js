@@ -46,7 +46,7 @@ export const SPECIES = ['dog', 'cat', 'rabbit', 'bird', 'other'];
 export function defaultRoutine(species = 'dog') {
   const isDog = species === 'dog';
   return {
-    meals: [{ id: 'breakfast', label: 'Breakfast' }, { id: 'dinner', label: 'Dinner' }],
+    meals: [{ id: 'breakfast', label: 'Breakfast', time: '07:00', cups: 1 }, { id: 'dinner', label: 'Dinner', time: '18:00', cups: 1 }],
     walkGoal: isDog ? 2 : 0,
     track: Object.fromEntries(CARE_TYPES.map((t) => [t, isDog || t !== 'walks'])),
   };
@@ -88,14 +88,16 @@ export function normalizePup(raw, id) {
 
 // A day's care log. Maps are keyed by entry id (or meal id) so two people
 // logging at the same moment never overwrite each other.
+export const LOGS = ['meals', 'walks', 'meds', 'potty', 'training', 'mood', 'treats', 'water', 'symptoms', 'weight', 'grooming'];
+
 export function emptyDay(date) {
-  return { date, meals: {}, walks: {}, meds: {}, potty: {}, training: {} };
+  return { date, ...Object.fromEntries(LOGS.map((k) => [k, {}])) };
 }
 
 export function normalizeDay(raw, date) {
   const d = isObj(raw) ? clone(raw) : {};
   const out = { ...emptyDay(date), ...d, date: d.date || date };
-  for (const k of ['meals', 'walks', 'meds', 'potty', 'training']) {
+  for (const k of LOGS) {
     const m = isObj(out[k]) ? out[k] : {};
     // Old data can hold null tombstones; hide them when reading.
     out[k] = Object.fromEntries(Object.entries(m).filter(([, v]) => v != null));
@@ -148,7 +150,7 @@ export function cleanProfilePatch(patch) {
 
 const slug = (s) => String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'meal';
 
-// Routine edits: meals (list of labels or {id,label}), walkGoal, track.
+// Routine edits: meals (list of labels or {id,label,time,cups}), walkGoal, track.
 // Existing meal ids are kept so past logs stay linked to the right meal.
 export function cleanRoutinePatch(patch, current = defaultRoutine()) {
   const value = {};
@@ -161,11 +163,16 @@ export function cleanRoutinePatch(patch, current = defaultRoutine()) {
     for (const m of list) {
       const label = String(isObj(m) ? m.label : m ?? '').trim().slice(0, 40);
       if (!label) continue;
-      const known = isObj(m) && m.id ? m.id : (current.meals || []).find((x) => x.label.toLowerCase() === label.toLowerCase())?.id;
-      let id = known || slug(label);
+      const saved = (current.meals || []).find((x) => (isObj(m) && m.id ? x.id === m.id : x.label.toLowerCase() === label.toLowerCase()));
+      let id = (isObj(m) && m.id) || saved?.id || slug(label);
       for (let i = 2; used.has(id); i++) id = `${slug(label)}-${i}`;
       used.add(id);
-      meals.push({ id, label });
+      const meal = { id, label };
+      const time = [isObj(m) && m.time, saved?.time].find((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t));
+      const cups = Number((isObj(m) && m.cups) || saved?.cups);
+      if (time) meal.time = time;
+      if (cups > 0 && cups <= 20) meal.cups = Math.round(cups * 4) / 4 || 0.25; // quarter cups
+      meals.push(meal);
     }
     if (!errors.meals) value.meals = meals;
   }

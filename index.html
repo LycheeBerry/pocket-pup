@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Pocket Pup is a dog care tracker with a pup that feels as good as the care they get.">
+<meta name="theme-color" content="#fff8f1">
+<title>Pocket Pup</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="app/styles.css">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top" id="top"></header>
+  <main class="view" id="view"></main>
+  <nav class="tabs" id="tabs" aria-label="Pages"></nav>
+  <div class="toast" id="toast" role="status"><span id="toastText"></span><button type="button" data-a="undo" id="undo">Undo</button></div>
+  <div class="scrim" id="scrim" data-a="close"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" tabindex="-1"></div>
+  <div class="flow" id="flow"></div>
+</div>
+<noscript>Pocket Pup needs JavaScript turned on.</noscript>
+<script type="module" src="app/main.js"></script>
+</body>
+</html>
