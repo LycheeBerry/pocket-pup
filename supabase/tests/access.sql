@@ -93,6 +93,14 @@ select t.refused($$select public.save_doc(t.get('fam')::uuid, 'pups/p9', '{}')$$
 select t.refused($$update public.family_docs set path = 'pups/p9' where path like '%days%'$$, 'a log can''t be turned into a pet');
 select t.is(t.rows($$delete from public.family_docs where path = 'pups/p1'$$), 0, 'a carer can''t delete a pet');
 select t.is(t.rows($$update public.family_docs set data = '{}' where path = 'app/settings'$$), 0, 'a carer can''t change family settings');
+select t.refused($$select public.save_doc(t.get('fam')::uuid, 'app/settings', '{}')$$, 'a carer can''t save over family settings');
+select t.is(public.save_doc(t.get('fam')::uuid, 'pups/p1/days/d1', '{"a":1}', 0), 1::bigint, 'the first save of a day works');
+select t.is(public.save_doc(t.get('fam')::uuid, 'pups/p1/days/d1', '{"b":1}', 0), null::bigint, 'a second "first save" is turned away');
+select t.is(public.save_doc(t.get('fam')::uuid, 'pups/p1/days/d1', '{"a":1,"b":1}', 1), 2::bigint, 'a save based on the latest copy works');
+select t.is(public.save_doc(t.get('fam')::uuid, 'pups/p1/days/d1', '{"c":1}', 1), null::bigint, 'a save based on an old copy is turned away');
+select t.is((select data from public.family_docs where path = 'pups/p1/days/d1'), '{"a":1,"b":1}'::jsonb, 'and nothing was lost');
+select t.refused($$update public.family_docs set rev = 9 where path = 'pups/p1/days/d1'$$, 'nobody can set a revision by hand');
+delete from public.family_docs where path = 'pups/p1/days/d1';
 select t.is(t.rows($$update public.families set name = 'Mine'$$), 0, 'a carer can''t rename the family');
 select t.refused($$update public.families set owner_id = auth.uid()$$, 'nobody can take over a family');
 select t.refused($$update public.family_members set role = 'owner'$$, 'nobody can promote themselves');

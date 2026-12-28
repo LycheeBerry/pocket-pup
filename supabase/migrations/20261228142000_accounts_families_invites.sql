@@ -81,6 +81,7 @@ create table public.family_docs (
   path       text not null check (path ~ '^[A-Za-z0-9_-]+(/[A-Za-z0-9_.-]+)+$' and char_length(path) <= 300),
   collection text not null generated always as (regexp_replace(path, '/[^/]+$', '')) stored,
   data       jsonb not null check (jsonb_typeof(data) = 'object' and octet_length(data::text) <= 1048576),
+  rev        bigint not null default 1,  -- goes up by one on every save
   updated_at timestamptz not null default now(),
   updated_by uuid references public.profiles (id) on delete set null,
   primary key (family_id, path)
@@ -158,6 +159,7 @@ from auth.users on conflict (id) do nothing;
 create function private.stamp_doc() returns trigger
 language plpgsql set search_path = '' as $$
 begin
+  new.rev := case when tg_op = 'UPDATE' then old.rev + 1 else 1 end;
   new.updated_at := now();
   new.updated_by := auth.uid();
   return new;
@@ -302,18 +304,33 @@ create function public.set_member_role(family_id uuid, user_id uuid, role text) 
 create function public.remove_member(family_id uuid, user_id uuid) returns void
   language sql security invoker set search_path = '' as $$ select private.remove_member($1, $2) $$;
 
--- Saves one document, new or existing, the way core/'s storage.set() expects.
--- Runs with the caller's own rights, so the family_docs rules below decide what's allowed.
-create function public.save_doc(family_id uuid, path text, data jsonb) returns void
+-- Saves one document and returns its new revision. Runs with the caller's own rights,
+-- so the family_docs rules below decide what's allowed.
+-- seen_rev is the revision the caller read before changing it: 0 for "there wasn't one",
+-- or null to save no matter what. If someone else saved in between, nothing is written
+-- and the answer is null, so the app can read again, merge and retry.
+create function public.save_doc(family_id uuid, path text, data jsonb, seen_rev bigint default null) returns bigint
 language plpgsql security invoker set search_path = '' as $$
+declare new_rev bigint; now_rev bigint;
 begin
-  update public.family_docs d set data = $3 where d.family_id = $1 and d.path = $2;
-  if found then return; end if;
-  begin
-    insert into public.family_docs (family_id, path, data) values ($1, $2, $3);
-  exception when unique_violation then  -- someone else created it a moment ago
-    update public.family_docs d set data = $3 where d.family_id = $1 and d.path = $2;
-  end;
+  update public.family_docs d set data = $3
+    where d.family_id = $1 and d.path = $2 and ($4 is null or d.rev = $4)
+    returning d.rev into new_rev;
+  if found then return new_rev; end if;
+
+  select d.rev into now_rev from public.family_docs d where d.family_id = $1 and d.path = $2;
+  if found then
+    if $4 is not null and now_rev <> $4 then return null; end if;
+    raise exception 'You can''t change this.' using errcode = '42501';
+  end if;
+  if $4 > 0 then return null; end if;  -- it was deleted in between
+
+  insert into public.family_docs (family_id, path, data) values ($1, $2, $3)
+    on conflict do nothing returning rev into new_rev;
+  if found then return new_rev; end if;
+  if $4 is not null then return null; end if;  -- someone else created it a moment ago
+  update public.family_docs d set data = $3 where d.family_id = $1 and d.path = $2 returning d.rev into new_rev;
+  return new_rev;
 end $$;
 
 -- ---------------------------------------------------- row level security --
@@ -379,14 +396,14 @@ grant insert (family_id, path, data), update (data) on public.family_docs to aut
 revoke all on all functions in schema private from public, anon, authenticated;
 revoke all on function public.create_family(text), public.create_invite(uuid, text), public.cancel_invite(uuid),
   public.preview_invite(text), public.accept_invite(text), public.set_member_role(uuid, uuid, text),
-  public.remove_member(uuid, uuid), public.save_doc(uuid, text, jsonb) from public, anon, authenticated;
+  public.remove_member(uuid, uuid), public.save_doc(uuid, text, jsonb, bigint) from public, anon, authenticated;
 
 grant execute on function private.role_in(uuid), private.shares_family_with(uuid), private.create_family(text),
   private.create_invite(uuid, text), private.cancel_invite(uuid), private.accept_invite(text),
   private.set_member_role(uuid, uuid, text), private.remove_member(uuid, uuid), private.stamp_doc() to authenticated;
 grant execute on function public.create_family(text), public.create_invite(uuid, text), public.cancel_invite(uuid),
   public.accept_invite(text), public.set_member_role(uuid, uuid, text), public.remove_member(uuid, uuid),
-  public.save_doc(uuid, text, jsonb) to authenticated;
+  public.save_doc(uuid, text, jsonb, bigint) to authenticated;
 grant execute on function private.preview_invite(text), public.preview_invite(text) to anon, authenticated;
 
 -- Live updates for the bell and the family's logs. Row level security still applies.

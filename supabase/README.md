@@ -29,7 +29,7 @@ The app needs only the **Project URL** and the **publishable** key, which are sa
 
 ## What the app calls
 
-`create_family(name)`, `create_invite(family_id, role)`, `cancel_invite(invite_id)`, `preview_invite(code)`, `accept_invite(code)`, `set_member_role(family_id, user_id, role)`, `remove_member(family_id, user_id)` and `save_doc(family_id, path, data)`. Errors marked `P0001` are written to be shown to people as they are.
+`create_family(name)`, `create_invite(family_id, role)`, `cancel_invite(invite_id)`, `preview_invite(code)`, `accept_invite(code)`, `set_member_role(family_id, user_id, role)`, `remove_member(family_id, user_id)` and `save_doc(family_id, path, data, seen_rev)`. Errors marked `P0001` are written to be shown to people as they are.
 
 ## Testing
 
@@ -37,6 +37,12 @@ The app needs only the **Project URL** and the **publishable** key, which are sa
 
 ## Not covered yet
 
-- Connecting `core/` to Supabase. `save_doc` replaces a whole document, so two people logging in the same second need merging, as `core/` does in `patchDay`.
+- Connecting `core/` to Supabase (see below).
 - Phone push notifications. The bell inside the app is covered.
 - Passing a family to a new owner, and deleting an account.
+
+## Notes for connecting the app
+
+- **Two people logging at once:** read `data` and `rev` from `family_docs`, merge, then call `save_doc` with that `rev` as `seen_rev` (0 if there was no document). A `null` answer means someone else saved first and nothing was written, so read again, merge again and retry.
+- **Keep per-person things out of `app/settings`.** Only the owner can change it. The pup being viewed belongs on the device, and a walk in progress needs its own path, such as `walks/<user id>`, or carers can't save it.
+- **People come from `family_members` and `profiles`**, not `family/<person>`, which nothing here checks.
