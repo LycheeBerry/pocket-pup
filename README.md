@@ -4,16 +4,25 @@ A care tracker and virtual pet for any owner. Each household can add any number 
 
 ## How the code is split
 
-The app is being built **logic first, visuals later**:
-
 | Folder | What's in it |
 |---|---|
-| `core/` | The "brain": data model, saving, backup and restore (and later care logging, pup stats, family and mini-game rules). Plain JavaScript, no design, no page code. |
+| `index.html`, `app/` | The app people see. Plain JavaScript modules, no build step. |
+| `core/` | The "brain": data model, saving, care logging, meters, backup and restore. No design, no page code. |
+| `art/` | The drawing scripts for the pups and rooms. `npm run build:art` joins them into `app/art.js`, plus `app/storybook.js` for the opening screen. |
 | `lab/` | A plain, unstyled test page for trying the logic. `lab/pocket-pup-lab.html` opens straight from disk. |
 | `tests/` | Automated checks for the core. |
-| `Nellie's Tracker.html` | The existing v1 tracker, untouched. Pocket Pup uses the same data layout and can restore its backups. |
 
-When the design is chosen, the real screens import from `core/index.js` and add the look on top. Nothing in `core/` needs to change.
+Inside `app/`:
+
+- `main.js` starts everything and passes taps to the right screen
+- `home.js` main screen, feed and the logging forms
+- `parade.js` the pups on the opening screen (loads only there)
+- `setup.js` sign in, create a family, create a pup, first meal
+- `family.js` Family page, pup settings and profile
+- `looks.js` breed list, search and colors; `pup.js` the moving pup
+- `auth.js` accounts
+
+**Accounts are a preview.** `app/auth.js` keeps profiles on the device and accepts any 6-digit code. It proves nothing about who someone is. Supabase replaces the inside of that file next, along with the storage adapter in `app/state.js`.
 
 ## Saved data
 
@@ -25,13 +34,17 @@ One storage holds one household. Documents are stored by path:
 - `pupState/<id>`: the virtual pet (stats come in a later step)
 - `family/<person>` and `feed/<id>`: people and family updates
 
+The meters come from the logs (`core/care.js`): food runs down from the last meal to the next one, health is the share of today's walks and meds done so far, and mood is the last one logged.
+
 Rules: missing fields are filled with defaults, unknown fields are never dropped, pets are archived rather than deleted, and restoring a backup either only adds what's missing ("merge", the default) or replaces everything after handing back a copy of the current data ("replace"). Nellie's Tracker backups become one pet with a Breakfast/Dinner routine.
 
-Storage is swappable: `createMemoryStorage()` for tests, `createLocalStorage()` for the browser, and later a shared online store with sign-in.
+Storage is swappable: `createMemoryStorage()` for tests, `createLocalStorage()` for the browser, and later Supabase, shared online with sign-in.
 
 ## Commands
 
 ```
+npm start           # open the app at http://localhost:3000
 npm test            # run the checks (Node 18+)
+npm run build:art   # rebuild app/art.js after changing art/
 npm run build:lab   # rebuild lab/pocket-pup-lab.html after changing core/ or lab/
 ```

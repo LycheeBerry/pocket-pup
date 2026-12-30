@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => readFileSync(root + p, 'utf8');
-const ORDER = ['core/util.js', 'core/storage.js', 'core/model.js', 'core/db.js'];
+const ORDER = ['core/util.js', 'core/storage.js', 'core/model.js', 'core/db.js', 'core/care.js'];
 
 export function buildLab() {
   const body = ORDER.map((f) => `// ---- ${f} ----\n` + read(f)
