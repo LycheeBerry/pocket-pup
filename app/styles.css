@@ -198,10 +198,56 @@ p{margin:0 0 10px}
 .err:empty{display:none}
 .or{margin:14px 0 4px;color:var(--mut)}
 .ways{display:grid;gap:10px;margin-top:14px}
-.launch{background-position:center bottom;text-align:center;justify-content:flex-end}
-.launch .name{position:absolute;left:0;right:0;top:max(9%,env(safe-area-inset-top));font:700 42px/1.1 Poppins,sans-serif;color:var(--ink)}
-.launch .hey{height:min(270px,36vh);margin-bottom:22px}
-.launch .low{background:var(--bg);border-radius:26px 26px 0 0;padding:6px 18px max(14px,env(safe-area-inset-bottom))}
+.launch{background:#a3d4e7;text-align:center;justify-content:flex-end}
+.launch .hi{position:absolute;left:0;right:0;top:max(5.5%,env(safe-area-inset-top));padding:0 12px;pointer-events:none}
+.launch .name{font:700 42px/1.1 Poppins,sans-serif;color:#5b3440}
+.launch .hi p{margin:4px 0 0;font-weight:800;font-size:17px;color:#5f3b45}
+.launch .low{position:relative;background:var(--bg);border-radius:28px 28px 0 0;padding:4px 18px max(10px,env(safe-area-inset-bottom))}
+.launch .links{display:flex;justify-content:center;flex-wrap:wrap;margin-top:4px}
+.launch .links .mores{margin:0;padding:0 12px;font-size:15px}
+/* the yard is drawn 372 wide and scaled to fit; pups are placed in those units */
+.yard{position:relative;flex:1;min-height:0;margin-bottom:-28px;overflow:clip}
+.yard .set{position:absolute;left:50%;bottom:0;width:372px;height:590px;margin-left:-186px;transform-origin:50% 100%}
+.yard .set>svg{position:absolute;left:-30px;bottom:0;width:432px;height:810px}
+.yard .walker{position:absolute;left:70px;bottom:46px;width:232px;aspect-ratio:336/326;z-index:2;cursor:pointer;will-change:transform}
+.yard .shade{position:absolute;left:14%;right:6%;bottom:2.5%;height:9%;border-radius:50%;background:#4a4a2c;opacity:.26;filter:blur(4px)}
+.yard .body,.yard .shot{position:absolute;inset:0}
+.yard .body{transform-origin:50% 94%}
+.yard .shot{visibility:hidden}
+.yard .shot.on{visibility:visible}
+.yard .pup{position:static;display:block;width:100%;height:100%;margin:0;overflow:visible}
+.yard .pup .eye,.yard .pup .tail{animation:none}
+.yard .pup .tail{transform-box:fill-box;transform-origin:10% 92%}
+.yard .wag .on .tail{animation:yardwag .17s ease-in-out infinite alternate}
+.yard .bob .body{animation:yardbob .2s ease-in-out infinite alternate}
+.yard .munch .body{animation:yardmunch .24s ease-in-out infinite alternate}
+.yard .nap .body{animation:yardnap 1.5s ease-in-out infinite alternate}
+.yard .hop .body{animation:yardhop .4s}
+.yard .prop{position:absolute;z-index:4;pointer-events:none}
+.yard .prop svg{display:block;width:100%;height:100%}
+.yard .ball{left:164px;bottom:155px;width:29px;height:29px}
+.yard .mouth{position:absolute;width:12.5%;aspect-ratio:1}
+.yard .bowl{left:70px;bottom:46px;width:232px;aspect-ratio:336/326;z-index:3;transition:opacity .4s}
+.yard .fly{left:160px;bottom:266px;width:38px;height:34px;transition:transform .55s ease-in-out}
+.yard .wing{transform-origin:20px 0;animation:yardflap .2s ease-in-out infinite alternate}
+.yard .zz{left:146px;bottom:226px;font:700 22px Poppins,sans-serif;color:#fff;text-shadow:0 1px 4px #4a6a7a}
+.yard .zz i{position:absolute;font-style:normal;opacity:0;animation:yardz 1.8s infinite}
+.yard .zz i:nth-child(2){animation-delay:.6s;font-size:28px}
+.yard .zz i:nth-child(3){animation-delay:1.2s;font-size:34px}
+.logged{display:inline-flex;align-items:center;gap:11px;margin-top:14px;padding:9px 16px 9px 9px;border-radius:29px;background:#fffaf4;box-shadow:0 8px 18px -8px rgba(74,47,53,.55);text-align:left;animation:logged .35s cubic-bezier(.3,1.5,.5,1);transition:opacity .3s}
+.logged>span:first-child{width:40px;height:40px;border-radius:50%;display:grid;place-items:center}
+.logged>span:first-child svg{width:26px;height:26px}
+.logged b{display:block;font:600 15px/1.25 Poppins,sans-serif}
+.logged small{display:block;font-size:14px;line-height:1.25;color:var(--mut)}
+.logged>svg{width:22px;height:22px;margin-left:4px}
+@keyframes yardwag{from{transform:rotate(-11deg)}to{transform:rotate(13deg)}}
+@keyframes yardbob{to{transform:translateY(-3px)}}
+@keyframes yardmunch{to{transform:translateY(3px) scale(1.01,.985)}}
+@keyframes yardnap{to{transform:scale(1.012,1.03)}}
+@keyframes yardhop{45%{transform:translateY(-26px) scale(.98,1.03)}}
+@keyframes yardflap{to{transform:scaleX(.35)}}
+@keyframes yardz{25%{opacity:1}100%{opacity:0;transform:translate(34px,-60px)}}
+@keyframes logged{from{opacity:0;transform:translateY(14px) scale(.9)}}
 .foot{padding:10px 18px max(20px,env(safe-area-inset-bottom))}
 .foot .cta{margin:0}
 .two{display:grid;grid-template-columns:auto 1fr;gap:10px}
@@ -224,4 +270,4 @@ p{margin:0 0 10px}
 .hole{position:absolute;padding:0;border:4px solid #fff;border-radius:22px;background:none;box-shadow:0 0 0 4px var(--pink),0 0 0 2000px rgba(36,26,34,.6)}
 .talk{position:absolute;left:36px;right:36px;top:64px;text-align:center;text-wrap:balance;background:#fff;border:2.2px solid var(--line-ink);border-radius:20px;padding:10px 14px;font-weight:700;font-size:16px}
 .talk::after{content:"";position:absolute;left:50%;bottom:-8px;width:12px;height:12px;background:#fff;border:solid var(--line-ink);border-width:0 2.2px 2.2px 0;transform:translateX(-50%) rotate(45deg)}
-@media(prefers-reduced-motion:reduce){.pup .eye,.pup.wag .tail,.pup.zz>i,.steps .new{animation:none}.sheet,.toast,.scrim{transition:none}}
+@media(prefers-reduced-motion:reduce){.yard *,.logged{animation:none!important}.pup .eye,.pup.wag .tail,.pup.zz>i,.steps .new{animation:none}.sheet,.toast,.scrim{transition:none}}

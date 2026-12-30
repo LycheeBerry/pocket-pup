@@ -60,7 +60,7 @@ export const limitMeals = () => { Object.assign($('rMeals').dataset, { min: 1, m
 // ---- every screen ------------------------------------------------------------------------
 
 const SCREENS = {
-  launch: () => `<div class="full launch ${roomPic(roomFor('auto'))}"><div class="name">Pocket Pup</div><div class="hey ${bodyPic(newLook())}"></div><div class="low">${btn('create', 'Create a profile')}${btn('signin', 'Sign in', 'ghost')}${btn('invited', 'I have an invite code', 'mores')}</div></div>`,
+  launch: () => `<div class="full launch"><div class="yard" id="yard" aria-hidden="true"></div><div class="hi"><div class="name">Pocket Pup</div><p>The dog tracker for your whole family</p><div id="logged" aria-hidden="true"></div></div><div class="low">${btn('create', 'Get started')}<div class="links">${btn('signin', 'Sign in', 'mores')}${btn('invited', 'I have an invite code', 'mores')}</div></div></div>`,
   profile: () => plain('Create your profile', `${field('sName', 'Your name', `type="text" autocomplete="given-name" maxlength="30" value="${esc(draft.name)}"`)}${field('sEmail', 'Email', `type="email" autocomplete="email" value="${esc(draft.email)}"`)}<p class="err" id="err" role="alert"></p>${btn('sendCode', 'Email me a code')}${orGoogle}${btn('signin', 'Already have a profile? Sign in', 'mores')}`, '', greeter()),
   signin: () => plain('Welcome back', `${field('sEmail', 'Email', `type="email" autocomplete="email" value="${esc(draft.email)}"`)}<p class="err" id="err" role="alert"></p>${btn('sendCode', 'Email me a code')}${orGoogle}${btn('create', 'New here? Create a profile', 'mores')}`, '', greeter()),
   code: () => plain('Check your email', `<p>We sent a 6-digit code to <b>${esc(draft.email)}</b></p>${preview('Preview: no email is sent yet. Type any 6 numbers.')}<input class="nin code" id="sCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="6-digit code"><p class="err" id="err" role="alert"></p>${btn('checkCode', 'Continue')}${btn('back', 'Wrong email? Change it', 'mores')}`, '', greeter()),
@@ -92,6 +92,8 @@ export function show(next, still = false) {
   el.innerHTML = SCREENS[next](still);
   paintHeads(el);
   if (next === 'routine') limitMeals();
+  // The pups and their yard are only needed here, so they load only here.
+  if (next === 'launch') import('./parade.js').then((m) => m.parade($('yard'), $('logged'))).catch(() => {});
   if (still) {
     if (el.querySelector('.mid')) el.querySelector('.mid').scrollTop = y;
     if (was.a) [...el.querySelectorAll(`[data-a="${was.a}"]`)].find((b) => b.dataset.k === was.k && b.dataset.i === was.i && b.dataset.for === was.for)?.focus({ preventScroll: true });

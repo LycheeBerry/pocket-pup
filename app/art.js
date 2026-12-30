@@ -300,6 +300,7 @@ function pupCustom(p,o={}){const R=ROLES[p.breed],main=p.fur||R.m[0],shift=(list
   if(p.wear){const none=p.wear==='none',nf=NECKFUR[p.breed];
    if(nf){const extra=p.wear==='collar'?tagAt(150,215):p.wear==='bow'?at('translate(0 24)',()=>WEAR.bow(wc,we).replace(/<path[^>]*>/,'')):p.wear==='bandana'?at('translate(0 22)',()=>WEAR.bandana(wc,we,art)):'';d.neck=neck({...nf,band:none?'':wc,edge:we,shine:lift(wc,.1).toUpperCase(),extra})}
    else d.wear=none?'':WEAR[p.wear](wc,we,art)}
+  if(p.outfit)dress(d,p,o); // outfits.js, storybook pups only
   const iris=p.eyes||R.eyes;if(iris){d.face.iris=iris;d.face.ink='#140c09';d.face.rim=''}
   else if(dark){d.face.rim=lift(eyeOn,.2).toUpperCase();d.face.shine=1;d.face.ink='#0c0706'}else{d.face.rim='';d.face.shine=0;d.face.ink='#2a1912'}
   if(R.nose==='own'?toLab(main)[0]<.52:toLab(noseOn)[0]<.44){d.face.ink='#0c0706';if(R.nose!=='own')d.top=(d.top||'')+soft(142,146,34,17,lift(noseOn,.13).toUpperCase(),.8)}

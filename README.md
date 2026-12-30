@@ -8,7 +8,7 @@ A care tracker and virtual pet for any owner. Each household can add any number 
 |---|---|
 | `index.html`, `app/` | The app people see. Plain JavaScript modules, no build step. |
 | `core/` | The "brain": data model, saving, care logging, meters, backup and restore. No design, no page code. |
-| `art/` | The drawing scripts for the pups and rooms. `npm run build:art` joins them into `app/art.js`. |
+| `art/` | The drawing scripts for the pups and rooms. `npm run build:art` joins them into `app/art.js`, plus `app/storybook.js` for the opening screen. |
 | `lab/` | A plain, unstyled test page for trying the logic. `lab/pocket-pup-lab.html` opens straight from disk. |
 | `tests/` | Automated checks for the core. |
 
@@ -16,6 +16,7 @@ Inside `app/`:
 
 - `main.js` starts everything and passes taps to the right screen
 - `home.js` main screen, feed and the logging forms
+- `parade.js` the pups on the opening screen (loads only there)
 - `setup.js` sign in, create a family, create a pup, first meal
 - `family.js` Family page, pup settings and profile
 - `looks.js` breed list, search and colors; `pup.js` the moving pup
